@@ -48,3 +48,21 @@ select case when public.get_game_snapshot(:'game') is null then 'OK   비참가�
 
 set role anon;
 select public.expect_error('select * from public.games', '비로그인 조회 거절');
+
+-- 아이디 계정
+set role service_role;
+update public.profiles set display_name = 'Garam' where id = '00000000-0000-0000-0000-00000000000a';
+select public.expect_error($$update public.profiles set display_name = 'garam' where id = '00000000-0000-0000-0000-00000000000b'$$,
+  '닉네임 중복 거절 (대소문자 무시)');
+select case when count(*) filter (where ok) = 5 then 'OK   IP당 가입 5회 제한' else 'FAIL 가입 제한' end
+  from (select public.register_signup_attempt('h') as ok from generate_series(1, 8)) s;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select public.expect_error($$select public.register_signup_attempt('x')$$, '클라이언트의 가입 기록 함수 호출 거절');
+update public.profiles set display_name = '사칭' where id = '00000000-0000-0000-0000-00000000000a';
+select case when display_name = 'Garam' then 'OK   가입 함수 밖의 계정은 닉네임 변경 불가' else 'FAIL 닉네임 변경' end
+  from public.profiles where id = '00000000-0000-0000-0000-00000000000a';
+set request.jwt.claims = '{"app_metadata":{"account":"username"}}';
+update public.profiles set display_name = '나래' where id = '00000000-0000-0000-0000-00000000000a';
+select case when display_name = '나래' then 'OK   본인 닉네임 변경' else 'FAIL 본인 닉네임 변경' end
+  from public.profiles where id = '00000000-0000-0000-0000-00000000000a';

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { Faction } from '../../supabase/functions/_shared/engine/types.ts';
-import { call, signIn, supabase } from '../net/client.ts';
+import { call, supabase } from '../net/client.ts';
+import { AuthForm } from './AuthForm.tsx';
 import { useOnlineGame } from '../net/useOnlineGame.ts';
 import { GameScreen } from './GameScreen.tsx';
 import { errorText, FACTION } from './text.ts';
@@ -19,11 +20,7 @@ export function OnlineApp({ onPractice }: { onPractice: () => void }) {
   if (session === undefined) return <p className="hint">불러오는 중…</p>;
   if (!session) {
     return (
-      <div className="home">
-        <h1>세력전쟁</h1>
-        <button className="primary" onClick={() => void signIn()}>Google 계정으로 로그인</button>
-        <button onClick={onPractice}>한 화면에서 연습하기</button>
-      </div>
+      <AuthForm onPractice={onPractice} />
     );
   }
   return gameId
@@ -65,16 +62,17 @@ function Lobby({ userId, onEnter, onPractice }: {
 
   const saveName = async () => {
     const { error } = await supabase.from('profiles').update({ display_name: name.trim() }).eq('id', userId);
-    setMessage(error ? '이름은 1~20자여야 합니다' : '저장했습니다');
+    setMessage(!error ? '저장했습니다'
+      : error.code === '23505' ? errorText('NICKNAME_TAKEN') : errorText('BAD_NICKNAME'));
   };
 
   return (
     <div className="home">
       <h1>세력전쟁</h1>
       <section className="card">
-        <h3>표시 이름 <small>상대에게 보입니다</small></h3>
+        <h3>닉네임 <small>상대에게 보입니다</small></h3>
         <div className="row">
-          <input aria-label="표시 이름" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="닉네임" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
           <button onClick={() => void saveName()}>저장</button>
         </div>
       </section>

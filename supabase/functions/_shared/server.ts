@@ -1,6 +1,6 @@
 // Edge Function 공통부: CORS, 로그인 확인, DB 연결
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { type Db, isGoogleUser, type Reply, type Snapshot, type User } from './handlers.ts';
+import { type Accounts, type Db, isPlayer, type Reply, type Snapshot, type User } from './handlers.ts';
 
 const ORIGINS = ['https://dhqlgksmstkfka-dot.github.io', 'http://localhost:5173'];
 
@@ -49,7 +49,35 @@ const db: Db = {
   },
 };
 
-export function serve(handler: (db: Db, user: User, body: unknown) => Promise<Reply>) {
+const accounts: Accounts = {
+  async allowSignup(clientIp) {
+    // 원본 IP는 저장하지 않고 해시만 남긴다
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(clientIp));
+    const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+    return check(await admin.rpc('register_signup_attempt', { p_ip_hash: hash })) === true;
+  },
+  async createUser(email, password) {
+    const { data, error } = await admin.auth.admin.createUser({
+      email, password, email_confirm: true, app_metadata: { account: 'username' },
+    });
+    if (error?.code === 'email_exists') return null;
+    if (error) throw new Error(error.message);
+    return data.user.id;
+  },
+  async setNickname(userId, nickname) {
+    const { error } = await admin.from('profiles').update({ display_name: nickname }).eq('id', userId);
+    if (error?.code === '23505') return false;
+    if (error) throw new Error(error.message);
+    return true;
+  },
+  async deleteUser(userId) {
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) throw new Error(error.message);
+  },
+};
+
+/** CORS, 요청 크기 제한, 오류 숨김 */
+function listen(route: (req: Request, body: () => Promise<unknown>) => Promise<Reply>) {
   Deno.serve(async (req) => {
     const origin = req.headers.get('Origin') ?? '';
     const headers = {
@@ -63,22 +91,37 @@ export function serve(handler: (db: Db, user: User, body: unknown) => Promise<Re
     if (req.method === 'OPTIONS') return new Response(null, { headers });
     if (req.method !== 'POST') return send(405, { error: 'BAD_REQUEST' });
     try {
-      const token = req.headers.get('Authorization')?.replace(/^Bearer /, '');
-      if (!token) return send(401, { error: 'UNAUTHORIZED' });
-      const { data, error } = await admin.auth.getUser(token);
-      if (error || !data.user) return send(401, { error: 'UNAUTHORIZED' });
-      if (!isGoogleUser(data.user)) return send(403, { error: 'GOOGLE_ONLY' });
-
-      const text = await req.text();
-      if (text.length > 2000) return send(400, { error: 'BAD_REQUEST' });
-      let body: unknown;
-      try { body = JSON.parse(text); } catch { return send(400, { error: 'BAD_REQUEST' }); }
-
-      const result = await handler(db, data.user, body);
+      const result = await route(req, async () => {
+        const text = await req.text();
+        if (text.length > 2000) return null;
+        try { return JSON.parse(text); } catch { return null; }
+      });
       return send(result.status, result.body);
     } catch (e) {
       console.error(e); // 내부 오류 내용은 응답에 담지 않는다
       return send(500, { error: 'SERVER_ERROR' });
     }
+  });
+}
+
+/** 로그인한 플레이어만 */
+export function serve(handler: (db: Db, user: User, body: unknown) => Promise<Reply>) {
+  listen(async (req, body) => {
+    const token = req.headers.get('Authorization')?.replace(/^Bearer /, '');
+    if (!token) return { status: 401, body: { error: 'UNAUTHORIZED' } };
+    const { data, error } = await admin.auth.getUser(token);
+    if (error || !data.user) return { status: 401, body: { error: 'UNAUTHORIZED' } };
+    if (!isPlayer(data.user)) return { status: 403, body: { error: 'UNAUTHORIZED' } };
+    return handler(db, data.user, await body());
+  });
+}
+
+/** 가입처럼 로그인 전에 부르는 함수 */
+export function servePublic(handler: (accounts: Accounts, clientIp: string, body: unknown) => Promise<Reply>) {
+  listen(async (req, body) => {
+    const ip = req.headers.get('cf-connecting-ip')
+      ?? req.headers.get('x-forwarded-for')?.split(',')[0].trim()
+      ?? 'unknown';
+    return handler(accounts, ip, await body());
   });
 }

@@ -4,3 +4,6 @@ verify_jwt = false
 
 [functions.lobby]
 verify_jwt = false
+
+[functions.signup]
+verify_jwt = false

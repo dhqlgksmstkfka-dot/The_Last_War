@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 BIN=${PG_BIN:-/usr/lib/postgresql/16/bin}
 DIR=$(mktemp -d)
 trap '"$BIN/pg_ctl" -D "$DIR/data" stop -m immediate >/dev/null 2>&1 || true; rm -rf "$DIR"' EXIT
-"$BIN/initdb" -D "$DIR/data" -U postgres >/dev/null
+"$BIN/initdb" -D "$DIR/data" -U postgres -E UTF8 --locale=C.UTF-8 >/dev/null 2>&1
 "$BIN/pg_ctl" -D "$DIR/data" -o "-k $DIR -c listen_addresses=''" -l "$DIR/log" start >/dev/null
 run() { psql -h "$DIR" -U postgres -q -t -v ON_ERROR_STOP=1 -f "$1"; }
 run tests/local_stub.sql

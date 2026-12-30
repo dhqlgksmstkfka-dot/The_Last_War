@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Db, handleAction, handleLobby, isGoogleUser, type Snapshot } from '../supabase/functions/_shared/handlers.ts';
+import { type Db, handleAction, handleLobby, handleSignup, isPlayer, type Accounts, type Snapshot } from '../supabase/functions/_shared/handlers.ts';
 import { MAP } from '../supabase/functions/_shared/engine/map.ts';
 import { createInitialState } from '../supabase/functions/_shared/engine/state.ts';
 
@@ -79,9 +79,52 @@ describe('lobby', () => {
     expect((await handleLobby(db, allies, { op: 'join', code: 'NOPE' })).status).toBe(404);
   });
 
-  it('Google 계정만 허용한다', () => {
-    expect(isGoogleUser({ id: '1', app_metadata: { providers: ['google'] } })).toBe(true);
-    expect(isGoogleUser({ id: '1', app_metadata: { providers: ['email'] } })).toBe(false);
-    expect(isGoogleUser({ id: '1' })).toBe(false);
+  it('가입 함수가 만든 계정만 허용한다', () => {
+    expect(isPlayer({ id: '1', app_metadata: { account: 'username' } })).toBe(true);
+    expect(isPlayer({ id: '1', app_metadata: {} })).toBe(false);
+    expect(isPlayer({ id: '1' })).toBe(false);
+  });
+});
+
+describe('signup', () => {
+  const good = { username: 'tester_1', password: 'river-Moon-42!', nickname: '가람' };
+  function fake(over: Partial<Accounts> = {}) {
+    const deleted: string[] = [];
+    const accounts: Accounts = {
+      allowSignup: async () => true,
+      createUser: async () => 'u1',
+      setNickname: async () => true,
+      deleteUser: async (id) => { deleted.push(id); },
+      ...over,
+    };
+    return { accounts, deleted };
+  }
+  const run = (accounts: Accounts, body: object) => handleSignup(accounts, '1.2.3.4', body);
+
+  it('형식이 맞으면 가입한다', async () => {
+    expect((await run(fake().accounts, good)).status).toBe(200);
+  });
+
+  it('잘못된 아이디, 약한 비밀번호, 닉네임을 거절한다', async () => {
+    const error = async (over: object) => (await run(fake().accounts, { ...good, ...over })).body.error;
+    expect(await error({ username: 'AB' })).toBe('BAD_USERNAME');
+    expect(await error({ username: 'a@b.com' })).toBe('BAD_USERNAME');
+    expect(await error({ password: 'short1!' })).toBe('BAD_PASSWORD');
+    expect(await error({ password: '가'.repeat(25) })).toBe('BAD_PASSWORD'); // 75바이트
+    expect(await error({ password: 'xx-tester_1-xx' })).toBe('WEAK_PASSWORD');
+    expect(await error({ password: 'aaaaaaaaaaaa' })).toBe('WEAK_PASSWORD');
+    expect(await error({ nickname: ' 가람' })).toBe('BAD_NICKNAME');
+    expect(await error({ nickname: '가\u200b람' })).toBe('BAD_NICKNAME');
+  });
+
+  it('닉네임이 겹치면 계정을 남기지 않는다', async () => {
+    const { accounts, deleted } = fake({ setNickname: async () => false });
+    expect((await run(accounts, good)).body.error).toBe('NICKNAME_TAKEN');
+    expect(deleted).toEqual(['u1']);
+  });
+
+  it('아이디 중복과 가입 제한', async () => {
+    expect((await run(fake({ createUser: async () => null }).accounts, good)).body.error).toBe('USERNAME_TAKEN');
+    expect((await run(fake({ allowSignup: async () => false }).accounts, good)).status).toBe(429);
   });
 });

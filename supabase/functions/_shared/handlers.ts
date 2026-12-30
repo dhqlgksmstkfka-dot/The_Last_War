@@ -1,4 +1,5 @@
 // 서버의 판정 로직. Supabase에 직접 의존하지 않아 테스트할 수 있다.
+import { checkSignup, toEmail } from './account.ts';
 import { CONFIG } from './engine/config.ts';
 import { MAP } from './engine/map.ts';
 import { applyAction } from './engine/rules.ts';
@@ -7,7 +8,7 @@ import type { BattleResult, Faction, GameAction, GameState } from './engine/type
 
 export interface User {
   id: string;
-  app_metadata?: { providers?: string[] };
+  app_metadata?: Record<string, unknown>;
 }
 
 export type Snapshot = GameState & {
@@ -47,7 +48,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // 헷갈리는 글자(0 O 1 I)를 뺀 32자
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-export const isGoogleUser = (user: User) => user.app_metadata?.providers?.includes('google') === true;
+/** 가입 함수가 만든 계정만 인정한다. app_metadata는 사용자가 바꿀 수 없다. */
+export const isPlayer = (user: User) => user.app_metadata?.account === 'username';
 
 export async function handleAction(db: Db, user: User, body: unknown): Promise<Reply> {
   const { gameId, version, action } = (body ?? {}) as { gameId?: unknown; version?: unknown; action?: GameAction };
@@ -104,4 +106,33 @@ export async function handleLobby(db: Db, user: User, body: unknown): Promise<Re
     return reply(200, { ok: true });
   }
   return reply(400, { error: 'BAD_REQUEST' });
+}
+
+export interface Accounts {
+  /** 가입 시도를 기록하고, 제한을 넘었으면 false */
+  allowSignup(clientIp: string): Promise<boolean>;
+  /** 아이디가 이미 있으면 null */
+  createUser(email: string, password: string): Promise<string | null>;
+  /** 닉네임이 이미 있으면 false */
+  setNickname(userId: string, nickname: string): Promise<boolean>;
+  deleteUser(userId: string): Promise<void>;
+}
+
+export async function handleSignup(accounts: Accounts, clientIp: string, body: unknown): Promise<Reply> {
+  const input = (body ?? {}) as { username: unknown; password: unknown; nickname: unknown };
+  const invalid = checkSignup(input);
+  if (invalid) return reply(422, { error: invalid });
+  if (!(await accounts.allowSignup(clientIp))) return reply(429, { error: 'TOO_MANY_SIGNUPS' });
+
+  const { username, password, nickname } = input as Record<string, string>;
+  const userId = await accounts.createUser(toEmail(username), password);
+  if (!userId) return reply(409, { error: 'USERNAME_TAKEN' });
+  // 닉네임을 저장하지 못하면 반쪽짜리 계정을 남기지 않는다
+  let saved = false;
+  try {
+    saved = await accounts.setNickname(userId, nickname);
+  } finally {
+    if (!saved) await accounts.deleteUser(userId);
+  }
+  return saved ? reply(200, { ok: true }) : reply(409, { error: 'NICKNAME_TAKEN' });
 }

@@ -1,16 +1,18 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
+import { toEmail } from '../../supabase/functions/_shared/account.ts';
 import { SUPABASE_KEY, SUPABASE_URL } from './config.ts';
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'pkce' } });
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-export const signIn = () =>
-  supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: window.location.origin + window.location.pathname },
-  });
+export async function signIn(username: string, password: string) {
+  const { error } = await supabase.auth.signInWithPassword({ email: toEmail(username), password });
+  if (!error) return;
+  // 아이디와 비밀번호 중 무엇이 틀렸는지는 알려 주지 않는다
+  throw new Error(error.status === 429 ? 'TOO_MANY_LOGINS' : error.status === 400 ? 'BAD_LOGIN' : 'NETWORK');
+}
 
 /** Edge Function 호출. 실패하면 서버가 보낸 오류 코드를 던진다. */
-export async function call<T = unknown>(name: 'lobby' | 'game-action', body: object): Promise<T> {
+export async function call<T = unknown>(name: 'lobby' | 'game-action' | 'signup', body: object): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body });
   if (!error) return data as T;
   let code = 'NETWORK';
