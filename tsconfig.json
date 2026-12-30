@@ -6,7 +6,18 @@
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "resolveJsonModule": true,
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ]
   },
-  "include": ["supabase/functions/_shared", "tests"]
+  "include": [
+    "supabase/functions/_shared",
+    "src",
+    "tests"
+  ]
 }

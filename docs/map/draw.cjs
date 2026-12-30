@@ -67,6 +67,7 @@ const style = {
   high: ['#f6cf6b', '고수익', 18],
 };
 let shapes = '', labels = '';
+const geometry = {};
 cols.forEach((c, i) => c.ids.forEach((id, m) => {
   const [y0, y1] = [c.cuts[m], c.cuts[m + 1]];
   const pts = [
@@ -76,6 +77,11 @@ cols.forEach((c, i) => c.ids.forEach((id, m) => {
     ...side(i, y0, y1).slice(1, -1).reverse(),
   ];
   const kind = kindOf(id);
+  geometry[id] = {
+    points: pts.map((p) => p.map(Math.round).join(',')).join(' '),
+    x: (X[i] + X[i + 1]) / 2,
+    y: (y0 + y1) / 2,
+  };
   const [fill, name] = style[kind];
   const req = kind === 'high' ? 18 : kind === 'normal' ? (nearHigh(id) ? 12 : 10) : null;
   const color = kind === 'normal' && req === 12 ? '#a9cf8a' : fill;
@@ -95,4 +101,8 @@ ${shapes}${labels}
 </svg>`;
 fs.writeFileSync(path.join(__dirname, 'draft.svg'), svg);
 fs.writeFileSync(path.join(__dirname, 'adjacency.json'), JSON.stringify(adj, null, 2) + '\n');
-console.log(JSON.stringify(adj));
+// 화면이 같은 모양을 쓰도록 좌표도 내보낸다
+fs.writeFileSync(
+  path.join(__dirname, '../../src/ui/mapGeometry.json'),
+  JSON.stringify({ viewBox: `0 -30 ${W} 960`, territories: geometry }, null, 2) + '\n',
+);
