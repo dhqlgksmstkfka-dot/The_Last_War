@@ -32,18 +32,28 @@ export function useOnlineGame(gameId: string, userId: string): Online {
   const [offline, setOffline] = useState(false);
   const [names, setNames] = useState<Online['names']>({});
   const [report, setReport] = useState<BattleReport | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** 여기까지의 전투 결과는 이미 처리했다. 처음 들어올 때의 과거 전투는 띄우지 않는다. */
   const seen = useRef<number | null>(null);
   const latest = useRef(0);
+  /** 화면에 보이는 상태. 서버 확인 전의 내 행동까지 반영되어 있다. */
+  const shown = useRef<Snapshot | null>(null);
+  /** 서버에 보내는 중인 내 행동 수. 순서대로 보낸다. */
+  const pending = useRef(0);
+  const queue = useRef(Promise.resolve());
+  /** 하나가 거절되면 올려서, 뒤에 줄 선 행동을 버린다 */
+  const generation = useRef(0);
+  const named = useRef(false);
 
   const refresh = useCallback(async () => {
     const { data, error: failed } = await supabase.rpc('get_game_snapshot', { p_game: gameId });
     if (failed || !data) { setError('게임을 불러오지 못했습니다'); return; }
+    // 보내는 중인 행동이 있으면 서버 상태가 아직 뒤처져 있다. 다 보낸 뒤에 다시 읽는다.
+    if (pending.current > 0) return;
     const next = data as Snapshot;
     if (next.version < latest.current) return; // 늦게 도착한 응답
     latest.current = next.version;
+    shown.current = next;
     setSnapshot(next);
 
     const since = seen.current;
@@ -55,9 +65,11 @@ export function useOnlineGame(gameId: string, userId: string): Online {
       if (rows?.[0]?.payload?.battle) setReport(rows[0].payload.battle);
     }
 
+    if (named.current) return;
     const { data: players } = await supabase.from('game_players')
       .select('faction, profiles(display_name)').eq('game_id', gameId);
     if (players) {
+      named.current = players.length === 2;
       setNames(Object.fromEntries(players.map((p) => [
         p.faction, (p.profiles as unknown as { display_name: string } | null)?.display_name,
       ])));
@@ -105,27 +117,46 @@ export function useOnlineGame(gameId: string, userId: string): Online {
   if (!snapshot || !me) return { game: null, snapshot, presence, offline, names, error };
 
   const check = (action: GameAction) => applyAction(snapshot, MAP, me, action);
+  // 내 화면에는 바로 반영하고 서버에는 뒤에서 보낸다. 판정은 같은 규칙 코드를 쓰는 서버가 최종 결정한다.
   const dispatch = async (action: GameAction) => {
-    if (busy || !check(action).ok) return false;
-    setBusy(true);
+    const current = shown.current ?? snapshot;
+    const result = applyAction(current, MAP, me, action);
+    if (!result.ok) return false;
+    const next: Snapshot = { ...(result.state as Snapshot), version: current.version + 1 };
+    shown.current = next;
+    latest.current = next.version;
+    seen.current = next.version;
+    setSnapshot(next);
     setError(null);
-    try {
-      // 결과는 서버가 정한다. 저장된 상태를 다시 읽어서 보여 준다.
-      await call('game-action', { gameId, version: snapshot.version, action });
-      await refresh();
-      return true;
-    } catch (e) {
-      setError(errorText((e as Error).message));
-      await refresh();
-      return false;
-    } finally {
-      setBusy(false);
+    const battle = current.pendingBattle;
+    if (action.type === 'defend' && battle && result.battle) {
+      setReport({ ...result.battle, ...battle, defenderChips: action.chips });
     }
+
+    const sentIn = generation.current;
+    pending.current += 1;
+    queue.current = queue.current.then(async () => {
+      try {
+        if (sentIn !== generation.current) return;
+        await call('game-action', { gameId, version: current.version, action });
+      } catch (e) {
+        // 거절: 줄 선 행동을 버리고 서버 상태로 되돌린다
+        generation.current += 1;
+        latest.current = 0;
+        seen.current = current.version;
+        setReport(null);
+        setError(errorText((e as Error).message));
+      } finally {
+        pending.current -= 1;
+        if (pending.current === 0) await refresh();
+      }
+    });
+    return true;
   };
 
   return {
     game: {
-      state: snapshot, me, busy, check, dispatch, report, closeReport: () => setReport(null),
+      state: snapshot, me, busy: false, check, dispatch, report, closeReport: () => setReport(null),
       forfeit: snapshot.forfeit,
       online: true,
     },

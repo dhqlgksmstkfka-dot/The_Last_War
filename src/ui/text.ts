@@ -25,7 +25,7 @@ export const ERROR: Record<RuleError, string> = {
   NOT_ENOUGH_RAS: '라스가 부족합니다',
   NOT_ENOUGH_CHIPS: '칩이 부족합니다',
   NOT_ENOUGH_SOLDIERS: '병력이 부족합니다',
-  CHIP_CAP: '공격자가 낸 칩 개수까지만 낼 수 있습니다',
+  CHIP_CAP: '총 공격력에서 방어병의 방어력을 뺀 만큼까지만 낼 수 있습니다',
   TERRITORY_FULL: '한 영토에는 종류별로 3개까지 둘 수 있습니다',
   PURCHASE_LOCKED: '초기 병력을 한 번 배치해야 살 수 있습니다',
   HOLDING_LIMIT: '보유 한도(영토 수 × 2)를 넘습니다',

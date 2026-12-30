@@ -48,6 +48,16 @@ export function soldierLimit(state: GameState, f: Faction): number {
   return ownedBy(state, f).length * CONFIG.soldier.limitPerOwnedTerritory;
 }
 
+/** 지금 전투에서 낼 수 있는 방어 칩 상한: (총 공격력 − 공격받은 땅 방어병의 방어력) 이하 */
+export function maxDefenseChips(s: GameState): number {
+  const battle = s.pendingBattle;
+  if (!battle) return 0;
+  const attack = battle.attackerChips * CONFIG.chip.value
+    + s.territories[battle.source].attackSoldiers * CONFIG.soldier.bonus;
+  const soldiers = s.territories[battle.target].defenseSoldiers * CONFIG.soldier.bonus;
+  return Math.max(0, Math.floor((attack - soldiers) / CONFIG.chip.value));
+}
+
 /** 중립 점령 요구 공격력 (게임 시작 때의 시작 영토 선택에는 적용하지 않는다) */
 export function requiredAttack(map: MapDef, id: string): number {
   const def = map[id];
@@ -292,7 +302,7 @@ function defend(s: GameState, map: MapDef, me: Faction, chips: number): BattleRe
   const defender = s.players[me];
   ensure(isCount(chips, 0, Number.MAX_SAFE_INTEGER), 'INVALID_ACTION');
   ensure(chips <= defender.defenseChips, 'NOT_ENOUGH_CHIPS');
-  ensure(chips <= battle.attackerChips, 'CHIP_CAP');
+  ensure(chips <= maxDefenseChips(s), 'CHIP_CAP');
 
   const source = s.territories[battle.source];
   const target = s.territories[battle.target];

@@ -1,4 +1,4 @@
-import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
+import { createClient, FunctionRegion, FunctionsHttpError } from '@supabase/supabase-js';
 import { toEmail } from '../../supabase/functions/_shared/account.ts';
 import { SUPABASE_KEY, SUPABASE_URL } from './config.ts';
 
@@ -13,7 +13,8 @@ export async function signIn(username: string, password: string) {
 
 /** Edge Function 호출. 실패하면 서버가 보낸 오류 코드를 던진다. */
 export async function call<T = unknown>(name: 'lobby' | 'game-action' | 'signup', body: object): Promise<T> {
-  const { data, error } = await supabase.functions.invoke(name, { body });
+  // 함수가 DB를 여러 번 부르므로, 사용자 근처가 아니라 DB가 있는 지역(파리)에서 실행한다
+  const { data, error } = await supabase.functions.invoke(name, { body, region: FunctionRegion.EuWest3 });
   if (!error) return data as T;
   let code = 'NETWORK';
   if (error instanceof FunctionsHttpError) {

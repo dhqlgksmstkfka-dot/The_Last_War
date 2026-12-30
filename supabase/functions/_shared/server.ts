@@ -89,7 +89,7 @@ function listen(route: (req: Request, body: () => Promise<unknown>) => Promise<R
     const origin = req.headers.get('Origin') ?? '';
     const headers = {
       'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGINS[0],
-      'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+      'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-region',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       Vary: 'Origin',
       'Content-Type': 'application/json',

@@ -1,5 +1,5 @@
 import { CONFIG } from '../../supabase/functions/_shared/engine/config.ts';
-import { ownedBy } from '../../supabase/functions/_shared/engine/rules.ts';
+import { maxDefenseChips, ownedBy } from '../../supabase/functions/_shared/engine/rules.ts';
 import type { SoldierKind } from '../../supabase/functions/_shared/engine/types.ts';
 import { ActionButton, Modal, Stepper, useClamped } from './controls.tsx';
 import { FACTION, SOLDIER } from './text.ts';
@@ -8,7 +8,7 @@ import type { BattleReport, Game } from './game.ts';
 export function DefenseDialog({ game }: { game: Game }) {
   const { state, me } = game;
   const battle = state.pendingBattle!;
-  const max = Math.min(state.players[me].defenseChips, battle.attackerChips);
+  const max = Math.min(state.players[me].defenseChips, maxDefenseChips(state));
   const [chips, setChips] = useClamped(0, 0, max);
   const attackBonus = state.territories[battle.source].attackSoldiers * CONFIG.soldier.bonus;
   const defenseBonus = state.territories[battle.target].defenseSoldiers * CONFIG.soldier.bonus;

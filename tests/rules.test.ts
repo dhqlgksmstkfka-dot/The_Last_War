@@ -176,11 +176,19 @@ describe('중립 점령', () => {
 });
 
 describe('전투', () => {
-  it('방어자는 공격자가 낸 칩 수까지만 낸다', () => {
-    const s = ok(front(0, 1), 'allies', { type: 'declareAttack', source: 'n1', target: 'n2', chips: 2 });
-    expect(err(s, 'axis', { type: 'defend', chips: 3 })).toBe('CHIP_CAP');
+  it('방어 칩은 (총 공격력 − 방어병 방어력) 이하로만 낸다', () => {
+    // 공격: 칩 2 + 공격병 2명(4) = 6, 방어병 1명 = 2 → 칩은 4개까지
+    const s = ok(front(2, 1), 'allies', { type: 'declareAttack', source: 'n1', target: 'n2', chips: 2 });
+    expect(err(s, 'axis', { type: 'defend', chips: 5 })).toBe('CHIP_CAP');
+    expect(err(s, 'axis', { type: 'defend', chips: 4 })).toBe('OK');
     expect(err(s, 'allies', { type: 'defend', chips: 0 })).toBe('NOT_YOUR_TURN');
     expect(err(s, 'allies', buyChip)).toBe('BATTLE_PENDING');
+  });
+
+  it('방어병만으로 공격력 이상이면 방어 칩을 낼 수 없다', () => {
+    const s = ok(front(0, 1), 'allies', { type: 'declareAttack', source: 'n1', target: 'n2', chips: 1 });
+    expect(err(s, 'axis', { type: 'defend', chips: 1 })).toBe('CHIP_CAP');
+    expect(err(s, 'axis', { type: 'defend', chips: 0 })).toBe('OK');
   });
 
   it('공격이 높으면 방어병이 피해를 입고 칩이 소모된다', () => {
