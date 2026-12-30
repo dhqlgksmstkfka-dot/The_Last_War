@@ -43,7 +43,9 @@ const SERVER_ERROR_TEXT: Record<string, string> = {
   USERNAME_TAKEN: '이미 있는 아이디입니다',
   NICKNAME_TAKEN: '이미 있는 닉네임입니다',
   TOO_MANY_SIGNUPS: '가입 시도가 너무 많습니다. 한 시간 뒤에 다시 하세요',
-  GAME_NOT_JOINABLE: '참가할 수 없는 코드입니다',
+  NO_SUCH_PLAYER: '그런 아이디의 사용자가 없습니다',
+  INVITE_SELF: '자신에게는 신청할 수 없습니다',
+  INVITE_GONE: '신청이 취소되었거나 상대가 자리를 비웠습니다',
   NETWORK: '서버에 연결하지 못했습니다',
 };
 

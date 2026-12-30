@@ -12,3 +12,5 @@ create publication supabase_realtime;
 create function auth.jwt() returns jsonb language sql stable as
   $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
 grant execute on function auth.jwt() to anon, authenticated, service_role;
+
+alter table auth.users add column email text, add column raw_app_meta_data jsonb;

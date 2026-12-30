@@ -7,18 +7,29 @@ import type { Game } from '../ui/game.ts';
 import { errorText } from '../ui/text.ts';
 import { call, supabase } from './client.ts';
 
+export interface Presence {
+  status: 'waiting' | 'playing' | 'battle' | 'finished' | 'gone';
+  version?: number;
+  /** 상대의 신호가 끊긴 지 몇 초 */
+  away?: number;
+}
+
 export interface Online {
   /** 아직 불러오지 못했으면 null */
   game: Game | null;
   snapshot: Snapshot | null;
-  inviteCode: string;
+  /** 마지막 접속 신호의 결과 */
+  presence: Presence | null;
+  /** 내 접속 신호가 서버에 닿지 않는다 */
+  offline: boolean;
   names: Partial<Record<Faction, string>>;
   error: string | null;
 }
 
 export function useOnlineGame(gameId: string, userId: string): Online {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [inviteCode, setInviteCode] = useState('');
+  const [presence, setPresence] = useState<Presence | null>(null);
+  const [offline, setOffline] = useState(false);
   const [names, setNames] = useState<Online['names']>({});
   const [report, setReport] = useState<BattleReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,8 +65,6 @@ export function useOnlineGame(gameId: string, userId: string): Online {
   }, [gameId]);
 
   useEffect(() => {
-    supabase.from('games').select('invite_code').eq('id', gameId).single()
-      .then(({ data }) => setInviteCode(data?.invite_code ?? ''));
     const channel = supabase.channel(`game-${gameId}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'games', filter: `id=eq.${gameId}` },
         () => void refresh())
@@ -70,8 +79,30 @@ export function useOnlineGame(gameId: string, userId: string): Online {
     };
   }, [gameId, refresh]);
 
+  // 접속 신호. 승패는 서버가 자기 시계로 정하고, 화면은 결과만 읽는다.
+  useEffect(() => {
+    let stopped = false;
+    const beat = async () => {
+      const { data, error: failed } = await supabase.rpc('heartbeat', { p_game: gameId });
+      if (stopped) return;
+      setOffline(failed !== null);
+      if (!data) return;
+      const next = data as Presence;
+      setPresence(next);
+      // Realtime을 놓쳤을 때를 대비해 버전이 앞서면 다시 읽는다
+      if (next.version !== undefined && next.version > latest.current) void refresh();
+    };
+    const ticker = new Worker(new URL('./ticker.worker.ts', import.meta.url), { type: 'module' });
+    ticker.onmessage = () => void beat();
+    void beat();
+    return () => {
+      stopped = true;
+      ticker.terminate();
+    };
+  }, [gameId, refresh]);
+
   const me = (['allies', 'axis'] as const).find((f) => snapshot?.players?.[f]?.userId === userId);
-  if (!snapshot || !me) return { game: null, snapshot, inviteCode, names, error };
+  if (!snapshot || !me) return { game: null, snapshot, presence, offline, names, error };
 
   const check = (action: GameAction) => applyAction(snapshot, MAP, me, action);
   const dispatch = async (action: GameAction) => {
@@ -93,7 +124,10 @@ export function useOnlineGame(gameId: string, userId: string): Online {
   };
 
   return {
-    game: { state: snapshot, me, busy, check, dispatch, report, closeReport: () => setReport(null) },
-    snapshot, inviteCode, names, error,
+    game: {
+      state: snapshot, me, busy, check, dispatch, report, closeReport: () => setReport(null),
+      forfeit: snapshot.forfeit,
+    },
+    snapshot, presence, offline, names, error,
   };
 }

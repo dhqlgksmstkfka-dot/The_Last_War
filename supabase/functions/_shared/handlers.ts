@@ -1,5 +1,5 @@
 // 서버의 판정 로직. Supabase에 직접 의존하지 않아 테스트할 수 있다.
-import { checkSignup, toEmail } from './account.ts';
+import { checkSignup, toEmail, USERNAME } from './account.ts';
 import { CONFIG } from './engine/config.ts';
 import { MAP } from './engine/map.ts';
 import { applyAction } from './engine/rules.ts';
@@ -13,6 +13,8 @@ export interface User {
 
 export type Snapshot = GameState & {
   version: number;
+  /** 상대가 떠나서 끝난 게임 */
+  forfeit?: boolean;
   players: Record<Faction, GameState['players'][Faction] & { userId: string }>;
 };
 
@@ -31,12 +33,17 @@ export interface Db {
     gameId: string; version: number; userId: string; type: string;
     payload: { action: GameAction; battle?: BattleReport }; state: GameState;
   }): Promise<boolean>;
+  /** 아이디가 없으면 null */
+  findPlayer(username: string): Promise<string | null>;
+  /** 상대 한 명에게 보내는 대기 게임을 만든다 */
   create(args: {
-    userId: string; faction: Faction; inviteCode: string; rulesVersion: string;
+    userId: string; invitedId: string; faction: Faction; inviteCode: string; rulesVersion: string;
     players: GameState['players']; territories: string[];
   }): Promise<string>;
-  /** 참가할 수 없으면 null */
-  join(userId: string, inviteCode: string, players: GameState['players']): Promise<string | null>;
+  /** 신청이 사라졌거나 신청한 사람이 자리에 없으면 null */
+  accept(userId: string, gameId: string, players: GameState['players']): Promise<string | null>;
+  /** 나에게 온 신청을 거절한다 */
+  decline(userId: string, gameId: string): Promise<void>;
   /** 내가 만든, 상대를 기다리는 게임만 지운다 */
   cancel(userId: string, gameId: string): Promise<void>;
 }
@@ -86,23 +93,28 @@ export async function handleAction(db: Db, user: User, body: unknown): Promise<R
 }
 
 export async function handleLobby(db: Db, user: User, body: unknown): Promise<Reply> {
-  const { op, faction, code, gameId } = (body ?? {}) as Record<string, unknown>;
+  const { op, faction, username, gameId } = (body ?? {}) as Record<string, unknown>;
   const { players } = createInitialState(MAP);
 
-  if (op === 'create' && (faction === 'allies' || faction === 'axis')) {
+  if (op === 'invite' && (faction === 'allies' || faction === 'axis') && typeof username === 'string') {
+    const name = username.trim().toLowerCase();
+    const invitedId = USERNAME.test(name) ? await db.findPlayer(name) : null;
+    if (!invitedId) return reply(404, { error: 'NO_SUCH_PLAYER' });
+    if (invitedId === user.id) return reply(422, { error: 'INVITE_SELF' });
     const inviteCode = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => ALPHABET[n % 32]).join('');
     const id = await db.create({
-      userId: user.id, faction, inviteCode, rulesVersion: CONFIG.rulesVersion,
+      userId: user.id, invitedId, faction, inviteCode, rulesVersion: CONFIG.rulesVersion,
       players, territories: Object.keys(MAP),
     });
     return reply(200, { gameId: id });
   }
-  if (op === 'join' && typeof code === 'string' && code.length <= 16) {
-    const id = await db.join(user.id, code.trim().toUpperCase(), players);
-    return id ? reply(200, { gameId: id }) : reply(404, { error: 'GAME_NOT_JOINABLE' });
+  if (typeof gameId !== 'string' || !UUID.test(gameId)) return reply(400, { error: 'BAD_REQUEST' });
+  if (op === 'accept') {
+    const id = await db.accept(user.id, gameId, players);
+    return id ? reply(200, { gameId: id }) : reply(404, { error: 'INVITE_GONE' });
   }
-  if (op === 'cancel' && typeof gameId === 'string' && UUID.test(gameId)) {
-    await db.cancel(user.id, gameId);
+  if (op === 'decline' || op === 'cancel') {
+    await db[op](user.id, gameId);
     return reply(200, { ok: true });
   }
   return reply(400, { error: 'BAD_REQUEST' });

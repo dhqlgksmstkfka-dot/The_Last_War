@@ -9,13 +9,15 @@ export const ACCOUNT = {
 /** 실제로는 메일이 갈 수 없는 도메인. Supabase Auth가 이메일 형식을 요구해서 쓴다. */
 export const toEmail = (username: string) => `${username.trim().toLowerCase()}@users.factionwar.invalid`;
 
+export const USERNAME = /^[a-z0-9_]{4,20}$/;
+
 export type AccountError = 'BAD_USERNAME' | 'BAD_PASSWORD' | 'WEAK_PASSWORD' | 'BAD_NICKNAME';
 
 const COMMON = ['password', '1234567890', '0123456789', 'qwertyuiop', '1q2w3e4r5t'];
 
 export function checkSignup(input: { username: unknown; password: unknown; nickname: unknown }): AccountError | null {
   const { username, password, nickname } = input;
-  if (typeof username !== 'string' || !/^[a-z0-9_]{4,20}$/.test(username)) return 'BAD_USERNAME';
+  if (typeof username !== 'string' || !USERNAME.test(username)) return 'BAD_USERNAME';
   if (typeof password !== 'string' || password.length < ACCOUNT.password.min
     || new TextEncoder().encode(password).length > ACCOUNT.password.maxBytes) return 'BAD_PASSWORD';
   const lower = password.toLowerCase();

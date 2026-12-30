@@ -28,19 +28,26 @@ const db: Db = {
     if (error) throw new Error(error.message);
     return true;
   },
+  async findPlayer(username) {
+    return check(await admin.rpc('find_player', { p_username: username })) as string | null;
+  },
   async create(a) {
     return check(await admin.rpc('create_game', {
-      p_user: a.userId, p_faction: a.faction, p_invite_code: a.inviteCode,
+      p_user: a.userId, p_invited: a.invitedId, p_faction: a.faction, p_invite_code: a.inviteCode,
       p_rules_version: a.rulesVersion, p_players: a.players, p_territories: a.territories,
     })) as string;
   },
-  async join(userId, inviteCode, players) {
-    const { data, error } = await admin.rpc('join_game', {
-      p_user: userId, p_invite_code: inviteCode, p_players: players,
+  async accept(userId, gameId, players) {
+    const { data, error } = await admin.rpc('accept_invite', {
+      p_user: userId, p_game: gameId, p_players: players,
     });
-    if (error && /GAME_NOT_JOINABLE|ALREADY_JOINED/.test(error.message)) return null;
+    if (error?.message.includes('INVITE_GONE')) return null;
     if (error) throw new Error(error.message);
     return data as string;
+  },
+  async decline(userId, gameId) {
+    check(await admin.from('games').delete()
+      .eq('id', gameId).eq('invited_user', userId).eq('status', 'waiting'));
   },
   async cancel(userId, gameId) {
     const mine = check(await admin.from('game_players').select('game_id')

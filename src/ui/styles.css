@@ -118,3 +118,8 @@ footer { display: grid; grid-template-columns: minmax(0, 640px); justify-content
 @media (max-width: 900px) {
   .popover, .popover.left { position: static; transform: none; width: auto; margin-top: 8px; pointer-events: auto; }
 }
+
+.away { background: #fff3d6; border: 2px solid #e07b00; border-radius: 10px; padding: 8px 12px; margin: 8px auto;
+  max-width: 640px; text-align: center; }
+.card.invite { border: 2px solid #e07b00; }
+.home form { display: grid; gap: 8px; }

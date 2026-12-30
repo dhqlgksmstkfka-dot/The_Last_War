@@ -103,7 +103,7 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
   return (
     <div className="app">
       <header className={`top ${state.turn}`}>
-        <h1>세력전쟁</h1>
+        <h1>The Last War</h1>
         <p><b>{FACTION[state.turn]}</b>의 턴 · 액션 {state.actionUsed ? '사용함' : '남음'} {notice}</p>
         <div>
           <button disabled={!game.check({ type: 'resign' }).ok} onClick={() => setConfirmResign(true)}>
@@ -170,6 +170,7 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
       {/* 한 번에 하나만: 승리 → 전투 결과 → 병력 제거 → 방어 */}
       {state.winner ? (
         <Modal title={`${FACTION[state.winner]} 승리!`}>
+          {game.forfeit && <p>{state.winner === me ? '상대가 게임을 떠났습니다.' : '20초 넘게 자리를 비워 패배했습니다.'}</p>}
           {game.report && <p className="score">{game.report.attackTotal} : {game.report.defenseTotal}</p>}
           <button autoFocus onClick={onEnd}>{endLabel}</button>
         </Modal>

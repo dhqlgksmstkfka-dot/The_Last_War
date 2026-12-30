@@ -21,8 +21,10 @@ function fakeDb() {
   const db: Db = {
     snapshot: async () => snapshot,
     commit: async (c) => { commits.push(c); return true; },
+    findPlayer: async (name) => ({ player_a: allies.id, player_b: axis.id })[name] ?? null,
     create: async () => gameId,
-    join: async () => null,
+    accept: async () => null,
+    decline: async () => {},
     cancel: async () => {},
   };
   return { db, snapshot, commits };
@@ -72,11 +74,19 @@ describe('game-action', () => {
 });
 
 describe('lobby', () => {
-  it('진영을 골라 만들고, 없는 코드는 거절한다', async () => {
+  it('아이디로 신청한다. 없는 아이디와 자기 자신은 거절', async () => {
     const { db } = fakeDb();
-    expect((await handleLobby(db, allies, { op: 'create', faction: 'axis' })).body).toEqual({ gameId });
-    expect((await handleLobby(db, allies, { op: 'create', faction: 'x' })).status).toBe(400);
-    expect((await handleLobby(db, allies, { op: 'join', code: 'NOPE' })).status).toBe(404);
+    const invite = (username: string, faction = 'axis') => handleLobby(db, allies, { op: 'invite', faction, username });
+    expect((await invite(' Player_B ')).body).toEqual({ gameId });
+    expect((await invite('nobody')).body.error).toBe('NO_SUCH_PLAYER');
+    expect((await invite('player_a')).body.error).toBe('INVITE_SELF');
+    expect((await invite('player_b', 'x')).status).toBe(400);
+  });
+
+  it('사라진 신청은 수락할 수 없고, 초대 코드 참가는 없다', async () => {
+    const { db } = fakeDb();
+    expect((await handleLobby(db, axis, { op: 'accept', gameId })).body.error).toBe('INVITE_GONE');
+    expect((await handleLobby(db, axis, { op: 'join', code: 'ABCD' })).status).toBe(400);
   });
 
   it('가입 함수가 만든 계정만 허용한다', () => {

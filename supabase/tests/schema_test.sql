@@ -13,13 +13,13 @@ end $$;
 grant execute on function public.expect_error(text, text) to authenticated, service_role, anon;
 
 set role service_role;
-select public.create_game('00000000-0000-0000-0000-00000000000a', 'allies', 'CODE1', '0.3',
+select public.create_game('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b', 'allies', 'CODE1', '0.3',
   '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3},"axis":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}',
   array['t1','t2']) as game \gset
-select public.join_game('00000000-0000-0000-0000-00000000000b', 'CODE1',
-  '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3},"axis":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}');
-select public.expect_error($$select public.join_game('00000000-0000-0000-0000-00000000000c','CODE1','{}')$$,
-  '세 번째 참가 거절');
+select public.expect_error(format($$select public.accept_invite('00000000-0000-0000-0000-00000000000c', %L, '{}')$$, :'game'),
+  '신청받지 않은 사람의 수락 거절');
+select public.accept_invite('00000000-0000-0000-0000-00000000000b', :'game',
+  '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3},"axis":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}') \g /dev/null
 
 select set_config('test.state', public.get_game_snapshot(:'game')::text, false) \g /dev/null
 select public.commit_game_state(:'game', 1, '00000000-0000-0000-0000-00000000000a', 'test', '{}',
@@ -66,3 +66,70 @@ set request.jwt.claims = '{"app_metadata":{"account":"username"}}';
 update public.profiles set display_name = '나래' where id = '00000000-0000-0000-0000-00000000000a';
 select case when display_name = '나래' then 'OK   본인 닉네임 변경' else 'FAIL 본인 닉네임 변경' end
   from public.profiles where id = '00000000-0000-0000-0000-00000000000a';
+
+-- ---------- 신청과 자리 비움 ----------
+reset role;
+reset request.jwt.claims;
+update auth.users set email = 'player_c@users.factionwar.invalid',
+  raw_app_meta_data = '{"account":"username"}' where id = '00000000-0000-0000-0000-00000000000c';
+set role service_role;
+select case when public.find_player('player_c') = '00000000-0000-0000-0000-00000000000c'
+  and public.find_player('player_x') is null then 'OK   아이디로 찾기' else 'FAIL 아이디로 찾기' end;
+select public.create_game('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000c', 'allies', 'CODE2', '0.3',
+  '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}', array['t1']) as g2 \gset
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select case when count(*) = 1 then 'OK   받은 신청 조회' else 'FAIL 받은 신청' end from public.my_invites();
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select case when count(*) = 0 then 'OK   남의 신청은 안 보임' else 'FAIL 남의 신청' end from public.my_invites();
+select case when public.heartbeat(:'g2')->>'status' = 'gone' then 'OK   비참가자 신호 무시' else 'FAIL 신호' end;
+select public.expect_error('select public.find_player(''player_c'')', '클라이언트의 아이디 조회 거절');
+reset role;
+update public.game_players set last_seen = now() - interval '1 minute' where game_id = :'g2';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select case when count(*) = 0 then 'OK   자리에 없는 사람의 신청은 숨김' else 'FAIL 신청 숨김' end from public.my_invites();
+set role service_role;
+select public.expect_error(format($$select public.accept_invite('00000000-0000-0000-0000-00000000000c', %L, '{}')$$, :'g2'),
+  '자리에 없는 사람의 신청은 수락 불가');
+
+-- 진행 중인 게임(a=연합국, b=추축국)으로 승패 확인
+reset role;
+create function public.scene(p_game uuid, a_seen int, a_since int, b_seen int, b_since int) returns void
+language sql security definer as $$
+  update public.games set status = 'playing', winner = null, forfeit = false where id = p_game;
+  update public.game_players set
+    last_seen = now() - make_interval(secs => case faction when 'allies' then a_seen else b_seen end),
+    present_since = now() - make_interval(secs => case faction when 'allies' then a_since else b_since end)
+  where game_id = p_game;
+$$;
+create function public.check_beat(p_game uuid, p_user text, p_status text, p_winner text, p_label text) returns text
+language plpgsql as $$
+declare v text; w text;
+begin
+  perform set_config('request.jwt.claim.sub', p_user, true);
+  v := public.heartbeat(p_game)->>'status';
+  select winner::text into w from public.games where id = p_game;
+  if v = p_status and w is not distinct from p_winner then return 'OK   ' || p_label; end if;
+  raise exception 'FAIL % (% %)', p_label, v, w;
+end $$;
+\set a '00000000-0000-0000-0000-00000000000a'
+\set b '00000000-0000-0000-0000-00000000000b'
+set role authenticated;
+select public.scene(:'game', 1, 100, 15, 100);
+select public.check_beat(:'game', :'a', 'playing', null, '15초 자리 비움: 계속 진행');
+select public.scene(:'game', 1, 100, 25, 100);
+select public.check_beat(:'game', :'a', 'finished', 'allies', '상대가 20초 넘게 없음: 남은 사람 승리');
+set request.jwt.claim.sub = :'a';
+select case when (public.get_game_snapshot(:'game')->>'forfeit')::boolean then 'OK   이탈 승리 표시' else 'FAIL 표시' end;
+select public.scene(:'game', 30, 100, 1, 100);
+select public.check_beat(:'game', :'a', 'finished', 'axis', '늦게 돌아온 사람이 먼저 신호해도 남은 사람 승리');
+select public.scene(:'game', 1, 1, 60, 100);
+select public.check_beat(:'game', :'a', 'playing', null, '상대보다 늦게 돌아온 사람은 바로 이기지 않음');
+select public.scene(:'game', 50, 100, 40, 100);
+select public.check_beat(:'game', :'a', 'playing', null, '둘 다 떠남: 돌아와도 바로 이기지 않음');
+reset role;
+update public.game_players set last_seen = now() - interval '1 second', present_since = now() - interval '25 seconds'
+  where game_id = :'game' and faction = 'allies';
+set role authenticated;
+select public.check_beat(:'game', :'a', 'finished', 'allies', '돌아와 20초 기다려도 상대가 없으면 승리');

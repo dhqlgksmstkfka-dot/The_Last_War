@@ -34,7 +34,7 @@ export function AuthForm({ onPractice }: { onPractice: () => void }) {
 
   return (
     <div className="home">
-      <h1>세력전쟁</h1>
+      <h1>The Last War</h1>
       <form className="card auth" onSubmit={(e) => void submit(e)}>
         <h3>{joining ? '회원가입' : '로그인'}</h3>
         <label>아이디

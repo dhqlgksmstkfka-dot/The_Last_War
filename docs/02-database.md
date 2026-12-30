@@ -21,7 +21,8 @@ SQL: `supabase/migrations/20261230033604_init.sql` (원격 프로젝트에 적�
 칩은 전투가 해결될 때 양쪽 모두 차감한다. `battle` 상태에서는 방어자의 응답만 받는다. 공격 출발 영토는 한 곳이다.
 
 ## 쓰기 경로
-- `lobby` 함수 → `create_game`, `join_game`
+- `lobby` 함수 → `find_player`, `create_game`, `accept_invite`
+- 클라이언트 → `heartbeat` (접속 신호와 이탈 판정. 본인 자리만 갱신하고 승패는 DB가 정한다)
 - `game-action` 함수 → 규칙 검사 → `commit_game_state`
 - 세 DB 함수는 service_role만 실행할 수 있다.
 - 저장 시 버전이 다르면 거절하므로 중복 요청이 두 번 반영되지 않는다.
