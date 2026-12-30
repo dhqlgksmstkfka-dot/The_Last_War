@@ -37,9 +37,9 @@ const db: Db = {
       p_rules_version: a.rulesVersion, p_players: a.players, p_territories: a.territories,
     })) as string;
   },
-  async accept(userId, gameId, players) {
+  async accept(userId, gameId, hostFaction, players) {
     const { data, error } = await admin.rpc('accept_invite', {
-      p_user: userId, p_game: gameId, p_players: players,
+      p_user: userId, p_game: gameId, p_host_faction: hostFaction, p_players: players,
     });
     if (error?.message.includes('INVITE_GONE')) return null;
     if (error) throw new Error(error.message);

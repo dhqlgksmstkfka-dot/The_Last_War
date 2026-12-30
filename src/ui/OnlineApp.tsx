@@ -46,7 +46,7 @@ export function OnlineApp({ onPractice }: { onPractice: () => void }) {
     : <Lobby userId={session.user.id} onEnter={open} onPractice={onPractice} />;
 }
 
-interface Invite { game_id: string; nickname: string; username: string; my_faction: Faction }
+interface Invite { game_id: string; nickname: string; username: string }
 interface MyGame { id: string; game_players: { user_id: string; profiles: { display_name: string } | null }[] }
 
 function Lobby({ userId, onEnter, onPractice }: {
@@ -106,7 +106,6 @@ function Lobby({ userId, onEnter, onPractice }: {
       {invites.map((i) => (
         <section className="card invite" key={i.game_id}>
           <h3>{i.nickname} ({i.username}) 님의 대전 신청</h3>
-          <p>나는 {FACTION[i.my_faction]}입니다.</p>
           <div className="row">
             <button className="primary" disabled={busy}
               onClick={() => void run({ op: 'accept', gameId: i.game_id }, onEnter)}>수락</button>
@@ -117,17 +116,11 @@ function Lobby({ userId, onEnter, onPractice }: {
       ))}
       <section className="card">
         <h3>대전 신청</h3>
-        <form onSubmit={(e) => e.preventDefault()}>
+        <form onSubmit={(e) => { e.preventDefault(); void run({ op: 'invite', username: opponent }, onEnter); }}>
           <input aria-label="상대 아이디" placeholder="상대 아이디" value={opponent} maxLength={20}
             autoCapitalize="none" autoCorrect="off" onChange={(e) => setOpponent(e.target.value)} />
-          <div className="row">
-            {(['allies', 'axis'] as Faction[]).map((f) => (
-              <button key={f} disabled={busy || !opponent.trim()}
-                onClick={() => void run({ op: 'invite', faction: f, username: opponent }, onEnter)}>
-                {FACTION[f]}으로 신청
-              </button>
-            ))}
-          </div>
+          <button disabled={busy || !opponent.trim()}>대전 신청</button>
+          <small>진영은 상대가 수락하면 무작위로 정해집니다. 연합국이 먼저 둡니다.</small>
         </form>
       </section>
       {games.length > 0 && (

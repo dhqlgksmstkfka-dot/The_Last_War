@@ -41,7 +41,7 @@ export interface Db {
     players: GameState['players']; territories: string[];
   }): Promise<string>;
   /** 신청이 사라졌거나 신청한 사람이 자리에 없으면 null */
-  accept(userId: string, gameId: string, players: GameState['players']): Promise<string | null>;
+  accept(userId: string, gameId: string, hostFaction: Faction, players: GameState['players']): Promise<string | null>;
   /** 나에게 온 신청을 거절한다 */
   decline(userId: string, gameId: string): Promise<void>;
   /** 내가 만든, 상대를 기다리는 게임만 지운다 */
@@ -93,24 +93,27 @@ export async function handleAction(db: Db, user: User, body: unknown): Promise<R
 }
 
 export async function handleLobby(db: Db, user: User, body: unknown): Promise<Reply> {
-  const { op, faction, username, gameId } = (body ?? {}) as Record<string, unknown>;
+  const { op, username, gameId } = (body ?? {}) as Record<string, unknown>;
   const { players } = createInitialState(MAP);
 
-  if (op === 'invite' && (faction === 'allies' || faction === 'axis') && typeof username === 'string') {
+  if (op === 'invite' && typeof username === 'string') {
     const name = username.trim().toLowerCase();
     const invitedId = USERNAME.test(name) ? await db.findPlayer(name) : null;
     if (!invitedId) return reply(404, { error: 'NO_SUCH_PLAYER' });
     if (invitedId === user.id) return reply(422, { error: 'INVITE_SELF' });
     const inviteCode = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => ALPHABET[n % 32]).join('');
     const id = await db.create({
-      userId: user.id, invitedId, faction, inviteCode, rulesVersion: CONFIG.rulesVersion,
+      // 진영은 수락할 때 다시 정하므로 여기서는 자리만 만든다
+      userId: user.id, invitedId, faction: 'allies', inviteCode, rulesVersion: CONFIG.rulesVersion,
       players, territories: Object.keys(MAP),
     });
     return reply(200, { gameId: id });
   }
   if (typeof gameId !== 'string' || !UUID.test(gameId)) return reply(400, { error: 'BAD_REQUEST' });
   if (op === 'accept') {
-    const id = await db.accept(user.id, gameId, players);
+    // 진영은 요청과 상관없이 서버가 무작위로 정한다
+    const hostFaction = crypto.getRandomValues(new Uint8Array(1))[0] < 128 ? 'allies' : 'axis';
+    const id = await db.accept(user.id, gameId, hostFaction, players);
     return id ? reply(200, { gameId: id }) : reply(404, { error: 'INVITE_GONE' });
   }
   if (op === 'decline' || op === 'cancel') {

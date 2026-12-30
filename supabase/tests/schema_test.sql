@@ -16,9 +16,9 @@ set role service_role;
 select public.create_game('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b', 'allies', 'CODE1', '0.3',
   '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3},"axis":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}',
   array['t1','t2']) as game \gset
-select public.expect_error(format($$select public.accept_invite('00000000-0000-0000-0000-00000000000c', %L, '{}')$$, :'game'),
+select public.expect_error(format($$select public.accept_invite('00000000-0000-0000-0000-00000000000c', %L, 'axis', '{}')$$, :'game'),
   '신청받지 않은 사람의 수락 거절');
-select public.accept_invite('00000000-0000-0000-0000-00000000000b', :'game',
+select public.accept_invite('00000000-0000-0000-0000-00000000000b', :'game', 'allies',
   '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3},"axis":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}') \g /dev/null
 
 select set_config('test.state', public.get_game_snapshot(:'game')::text, false) \g /dev/null
@@ -90,7 +90,7 @@ set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select case when count(*) = 0 then 'OK   자리에 없는 사람의 신청은 숨김' else 'FAIL 신청 숨김' end from public.my_invites();
 set role service_role;
-select public.expect_error(format($$select public.accept_invite('00000000-0000-0000-0000-00000000000c', %L, '{}')$$, :'g2'),
+select public.expect_error(format($$select public.accept_invite('00000000-0000-0000-0000-00000000000c', %L, 'axis', '{}')$$, :'g2'),
   '자리에 없는 사람의 신청은 수락 불가');
 
 -- 진행 중인 게임(a=연합국, b=추축국)으로 승패 확인
@@ -133,3 +133,12 @@ update public.game_players set last_seen = now() - interval '1 second', present_
   where game_id = :'game' and faction = 'allies';
 set role authenticated;
 select public.check_beat(:'game', :'a', 'finished', 'allies', '돌아와 20초 기다려도 상대가 없으면 승리');
+
+-- 수락할 때 받은 진영이 적용된다
+reset role;
+update public.game_players set last_seen = now() where game_id = :'g2';
+set role service_role;
+select public.accept_invite('00000000-0000-0000-0000-00000000000c', :'g2', 'axis',
+  '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}') \g /dev/null
+select case when string_agg(right(user_id::text, 1) || '=' || faction, ',' order by user_id) = 'a=axis,c=allies'
+  then 'OK   수락 시 진영 배정' else 'FAIL 진영 배정' end from public.game_players where game_id = :'g2';

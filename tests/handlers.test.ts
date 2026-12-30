@@ -76,11 +76,18 @@ describe('game-action', () => {
 describe('lobby', () => {
   it('아이디로 신청한다. 없는 아이디와 자기 자신은 거절', async () => {
     const { db } = fakeDb();
-    const invite = (username: string, faction = 'axis') => handleLobby(db, allies, { op: 'invite', faction, username });
+    const invite = (username: string) => handleLobby(db, allies, { op: 'invite', username });
     expect((await invite(' Player_B ')).body).toEqual({ gameId });
     expect((await invite('nobody')).body.error).toBe('NO_SUCH_PLAYER');
     expect((await invite('player_a')).body.error).toBe('INVITE_SELF');
-    expect((await invite('player_b', 'x')).status).toBe(400);
+  });
+
+  it('진영은 수락할 때 무작위로 정하고, 요청에 담긴 값은 무시한다', async () => {
+    const { db } = fakeDb();
+    const seen = new Set<string>();
+    db.accept = async (_u, id, hostFaction) => { seen.add(hostFaction); return id; };
+    for (let i = 0; i < 200; i++) await handleLobby(db, axis, { op: 'accept', gameId, faction: 'axis' });
+    expect([...seen].sort()).toEqual(['allies', 'axis']);
   });
 
   it('사라진 신청은 수락할 수 없고, 초대 코드 참가는 없다', async () => {
