@@ -13,3 +13,6 @@ The Last War — 1대1 전략 보드게임 (세력전쟁 v0.3 규칙)
 - [맵 초안](docs/map/draft.png)
 - [화면](docs/05-ui.md)
 - [온라인](docs/06-online.md)
+
+
+링크: https://dhqlgksmstkfka-dot.github.io/The_Last_War/
