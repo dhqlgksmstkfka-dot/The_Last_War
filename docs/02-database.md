@@ -1,4 +1,4 @@
-# 2단계: DB / Supabase 설계 (승인 대기)
+# 2단계: DB / Supabase 설계
 
 SQL: `supabase/migrations/20261230000000_init.sql` (원격 프로젝트에는 아직 미적용)
 검증: `supabase/tests/run.sh` (로컬 Postgres, Supabase 기본 객체는 대체물 사용)
@@ -18,7 +18,7 @@ SQL: `supabase/migrations/20261230000000_init.sql` (원격 프로젝트에는 �
 ## 진행 상태
 `waiting`(상대 대기) → `setup`(시작 영토 선택) → `playing` ⇄ `battle`(방어 대기) → `finished`
 
-칩은 전투가 해결될 때 양쪽 모두 차감한다. `battle` 상태에서는 방어자의 응답만 받는다.
+칩은 전투가 해결될 때 양쪽 모두 차감한다. `battle` 상태에서는 방어자의 응답만 받는다. 공격 출발 영토는 한 곳이다.
 
 ## 쓰기 경로
 - `lobby` 함수 → `create_game`, `join_game`
@@ -35,5 +35,5 @@ SQL: `supabase/migrations/20261230000000_init.sql` (원격 프로젝트에는 �
 보유 한도처럼 예외가 있는 규칙은 서버의 규칙 모듈에서만 검사한다.
 
 ## 나중에 정할 것
-- 로그인 방식 (이메일/비밀번호, 매직 링크 등)
+- (로그인은 Google로 확정: `03-auth.md`)
 - 게임 초기화: 한쪽 요청으로 가능한지, 양쪽 동의가 필요한지

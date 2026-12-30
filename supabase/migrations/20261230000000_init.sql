@@ -33,6 +33,9 @@ create table public.game_players (
   -- 대기 병력(아직 배치하지 않은 병력)
   attack_reserve integer not null check (attack_reserve >= 0),
   defense_reserve integer not null check (defense_reserve >= 0),
+  -- 초기 지급 병력을 종류별로 한 번 배치해야 구매가 열린다
+  attack_unlocked boolean not null default false,
+  defense_unlocked boolean not null default false,
   primary key (game_id, faction),
   unique (game_id, user_id)
 );
@@ -51,7 +54,7 @@ create table public.territory_states (
 create table public.pending_battles (
   game_id uuid primary key references public.games (id) on delete cascade,
   attacker public.faction not null,
-  source_territories text[] not null,
+  source_territory text not null,
   target_territory text not null,
   attacker_chips integer not null check (attacker_chips >= 0)
 );
@@ -147,7 +150,8 @@ language sql stable security invoker set search_path = '' as $$
       select jsonb_object_agg(p.faction, jsonb_build_object(
         'userId', p.user_id, 'ras', p.ras,
         'attackChips', p.attack_chips, 'defenseChips', p.defense_chips,
-        'attackReserve', p.attack_reserve, 'defenseReserve', p.defense_reserve))
+        'attackReserve', p.attack_reserve, 'defenseReserve', p.defense_reserve,
+        'attackUnlocked', p.attack_unlocked, 'defenseUnlocked', p.defense_unlocked))
       from public.game_players p where p.game_id = g.id),
     'territories', (
       select jsonb_object_agg(t.territory_id, jsonb_build_object(
@@ -156,7 +160,7 @@ language sql stable security invoker set search_path = '' as $$
       from public.territory_states t where t.game_id = g.id),
     'pendingBattle', (
       select jsonb_build_object(
-        'attacker', b.attacker, 'sources', b.source_territories,
+        'attacker', b.attacker, 'source', b.source_territory,
         'target', b.target_territory, 'attackerChips', b.attacker_chips)
       from public.pending_battles b where b.game_id = g.id)
   )
@@ -173,7 +177,9 @@ declare v_game uuid;
 begin
   insert into public.games (invite_code, rules_version)
     values (p_invite_code, p_rules_version) returning id into v_game;
-  insert into public.game_players values (
+  insert into public.game_players
+    (game_id, faction, user_id, ras, attack_chips, defense_chips, attack_reserve, defense_reserve)
+  values (
     v_game, p_faction, p_user,
     (p_player->>'ras')::int,
     (p_player->>'attackChips')::int, (p_player->>'defenseChips')::int,
@@ -197,7 +203,9 @@ begin
   end if;
   select case faction when 'allies' then 'axis' else 'allies' end::public.faction
     into v_faction from public.game_players where game_id = v_game;
-  insert into public.game_players values (
+  insert into public.game_players
+    (game_id, faction, user_id, ras, attack_chips, defense_chips, attack_reserve, defense_reserve)
+  values (
     v_game, v_faction, p_user,
     (p_player->>'ras')::int,
     (p_player->>'attackChips')::int, (p_player->>'defenseChips')::int,
@@ -232,7 +240,9 @@ begin
     attack_chips = (s.value->>'attackChips')::int,
     defense_chips = (s.value->>'defenseChips')::int,
     attack_reserve = (s.value->>'attackReserve')::int,
-    defense_reserve = (s.value->>'defenseReserve')::int
+    defense_reserve = (s.value->>'defenseReserve')::int,
+    attack_unlocked = (s.value->>'attackUnlocked')::boolean,
+    defense_unlocked = (s.value->>'defenseUnlocked')::boolean
   from jsonb_each(p_state->'players') s
   where gp.game_id = p_game and gp.faction = s.key::public.faction;
 
@@ -247,7 +257,7 @@ begin
   if jsonb_typeof(v_battle) = 'object' then
     insert into public.pending_battles values (
       p_game, (v_battle->>'attacker')::public.faction,
-      array(select jsonb_array_elements_text(v_battle->'sources')),
+      v_battle->>'source',
       v_battle->>'target', (v_battle->>'attackerChips')::int);
   end if;
 

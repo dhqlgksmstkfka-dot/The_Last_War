@@ -8,3 +8,5 @@ The Last War Boardgame
 - [확인이 필요한 규칙](docs/open-questions.md)
 - [DB 설계](docs/02-database.md)
 - [규칙 확정 사항](docs/rules-decisions.md)
+- [로그인 설계](docs/03-auth.md)
+- [상태 구조](docs/04-state.md)
