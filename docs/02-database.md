@@ -1,6 +1,6 @@
 # 2단계: DB / Supabase 설계
 
-SQL: `supabase/migrations/20261230000000_init.sql` (원격 프로젝트에는 아직 미적용)
+SQL: `supabase/migrations/20261230033604_init.sql` (원격 프로젝트에 적용됨)
 검증: `supabase/tests/run.sh` (로컬 Postgres, Supabase 기본 객체는 대체물 사용)
 
 ## 테이블

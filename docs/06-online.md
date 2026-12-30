@@ -19,3 +19,7 @@
    - Redirect URLs: 위 주소, `http://localhost:5173/`
 4. GitHub → Settings → Pages → Source: GitHub Actions
 5. 작업 브랜치를 `main`에 병합
+
+## 배포 상태
+- DB 마이그레이션과 Edge Function 2개를 `Thelastwar` 프로젝트에 적용했다.
+- 함수는 이 저장소의 커밋 `b157e80`을 가져와 배포했다. `_shared/`를 바꾸면 다시 배포해야 한다.
