@@ -48,7 +48,14 @@ const at = (i, y) => borders[i].find((p) => p[1] === y);
 const horizontal = (i, y) => {
   const a = at(i, y), b = at(i + 1, y);
   const { cuts } = cols[i];
-  if (y === cuts[0] || y === cuts[cuts.length - 1]) return [a, b]; // 바깥 가장자리
+  // 바깥 가장자리도 불규칙하게. 아랫변은 반대편 열의 윗변을 180° 돌린 모양
+  const top = y === cuts[0];
+  if (top || y === cuts[cuts.length - 1]) {
+    const j = top ? i : cols.length - 1 - i;
+    let bumps = [[0.3, ((j * 13) % 3 - 1) * 14 + 8], [0.68, j % 2 ? 18 : -20]];
+    if (!top) bumps = bumps.map(([t, dy]) => [1 - t, -dy]).reverse();
+    return [a, ...bumps.map(([t, dy]) => [a[0] + (b[0] - a[0]) * t, y + dy]), b];
+  }
   return [a, [a[0] + (b[0] - a[0]) * 0.35, y - 18], [a[0] + (b[0] - a[0]) * 0.7, y + 16], b];
 };
 const side = (i, y0, y1) => borders[i].filter((p) => p[1] >= y0 && p[1] <= y1);

@@ -253,10 +253,11 @@ function defend(s: GameState, map: MapDef, me: Faction, chips: number): BattleRe
   const attackTotal = battle.attackerChips * CONFIG.chip.value
     + source.attackSoldiers * CONFIG.soldier.bonus;
   const defenseTotal = chips * CONFIG.chip.value + target.defenseSoldiers * CONFIG.soldier.bonus;
-  // 성공: 차이의 절반(버림)만큼 방어병 손실. 실패: 공격병 정해진 수 손실. 동점: 손실 없음.
-  const damage = attackTotal > defenseTotal
+  // 성공: 차이의 절반(버림)만큼 방어병 손실. 실패(동점 포함): 공격병을 정해진 수만큼 손실.
+  const success = attackTotal > defenseTotal;
+  const damage = success
     ? Math.floor((attackTotal - defenseTotal) / 2)
-    : attackTotal < defenseTotal ? CONFIG.attackerLossOnFail : 0;
+    : CONFIG.attackerLossOnFail;
 
   attacker.attackChips -= battle.attackerChips;
   defender.defenseChips -= chips;
@@ -264,7 +265,7 @@ function defend(s: GameState, map: MapDef, me: Faction, chips: number): BattleRe
   s.status = 'playing';
 
   let captured = false;
-  if (attackTotal > defenseTotal) {
+  if (success) {
     target.defenseSoldiers = Math.max(0, target.defenseSoldiers - damage);
     if (target.defenseSoldiers === 0) {
       captured = true;
@@ -279,7 +280,7 @@ function defend(s: GameState, map: MapDef, me: Faction, chips: number): BattleRe
         defender.defenseExcess = Math.max(0, soldierCount(s, me, 'defense') - limit);
       }
     }
-  } else if (defenseTotal > attackTotal) {
+  } else {
     source.attackSoldiers = Math.max(0, source.attackSoldiers - damage);
   }
   return { attackTotal, defenseTotal, damage, captured };

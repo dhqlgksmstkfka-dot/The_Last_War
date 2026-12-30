@@ -14,7 +14,7 @@ export const CONFIG = {
     limitPerOwnedTerritory: 2,
     maxPerPurchase: 3,
   },
-  /** 공격 실패(방어력이 더 높음) 때 공격자가 잃는 공격병 수 */
+  /** 공격 실패(방어력이 같거나 높음) 때 공격자가 잃는 공격병 수 */
   attackerLossOnFail: 1,
   victory: { highTerritories: 3, normalTerritories: 5 },
 } as const;
