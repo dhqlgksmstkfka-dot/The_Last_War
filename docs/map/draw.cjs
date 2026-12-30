@@ -2,7 +2,9 @@
 const fs = require('fs');
 const path = require('path');
 const H = 900;
-const X = [30, 230, 430, 630, 970, 1170, 1370, 1570];
+// 폭: 시작 140 < A 170 < B 200 < 고수익 340
+const X = [30, 170, 340, 540, 880, 1080, 1250, 1390];
+const W = X[0] + X[X.length - 1];
 // 열마다 위→아래 영토. 오른쪽 절반은 왼쪽을 180° 회전한 것 (양 진영 동일 조건)
 const cols = [
   { cuts: [0, 450, H], ids: ['S1', 'S2'] },
@@ -75,13 +77,13 @@ cols.forEach((c, i) => c.ids.forEach((id, m) => {
     + `<text x="${cx}" y="${cy + 22}" font-size="24">${name}</text>`
     + (req ? `<text x="${cx}" y="${cy + 54}" font-size="24">공격력 ${req}</text>` : '');
 }));
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -80 1600 1060" font-family="'Noto Sans KR', sans-serif" text-anchor="middle" fill="#1d1d1d">
-<rect x="0" y="-80" width="1600" height="1060" fill="#ffffff"/>
-<text x="230" y="-30" font-size="34" font-weight="700">◀ 연합국</text>
-<text x="800" y="-30" font-size="34" font-weight="700">세력전쟁 맵 초안</text>
-<text x="1370" y="-30" font-size="34" font-weight="700">추축국 ▶</text>
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -80 ${W} 1060" font-family="'Noto Sans KR', sans-serif" text-anchor="middle" fill="#1d1d1d">
+<rect x="0" y="-80" width="${W}" height="1060" fill="#ffffff"/>
+<text x="170" y="-30" font-size="34" font-weight="700">◀ 연합국</text>
+<text x="${W / 2}" y="-30" font-size="34" font-weight="700">세력전쟁 맵</text>
+<text x="${W - 170}" y="-30" font-size="34" font-weight="700">추축국 ▶</text>
 ${shapes}${labels}
-<text x="800" y="950" font-size="26">선을 맞댄 영토끼리 인접 · 회색: 시작 후보 4 · 연두: 일반 8 (진한 것은 고수익 인접, 12) · 노랑: 고수익 3</text>
+<text x="${W / 2}" y="950" font-size="23">선을 맞댄 영토끼리 인접 · 회색: 시작 후보 4 · 연두: 일반 8 (진한 것은 고수익 인접, 12) · 노랑: 고수익 3</text>
 </svg>`;
 fs.writeFileSync(path.join(__dirname, 'draft.svg'), svg);
 fs.writeFileSync(path.join(__dirname, 'adjacency.json'), JSON.stringify(adj, null, 2) + '\n');

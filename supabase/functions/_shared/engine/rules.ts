@@ -7,7 +7,7 @@ export type RuleError =
   | 'INVALID_ACTION' | 'GAME_NOT_ACTIVE' | 'NOT_YOUR_TURN' | 'BATTLE_PENDING' | 'NO_BATTLE'
   | 'REMOVAL_REQUIRED' | 'ACTION_USED' | 'START_REQUIRED' | 'ALREADY_STARTED'
   | 'NOT_START_CANDIDATE' | 'NOT_OWNER' | 'NOT_NEUTRAL' | 'NOT_ENEMY' | 'NOT_ADJACENT'
-  | 'REQUIREMENT_UNDECIDED' | 'NOT_ENOUGH_ATTACK' | 'NOT_ENOUGH_RAS' | 'NOT_ENOUGH_CHIPS'
+  | 'NOT_ENOUGH_ATTACK' | 'NOT_ENOUGH_RAS' | 'NOT_ENOUGH_CHIPS'
   | 'NOT_ENOUGH_SOLDIERS' | 'CHIP_CAP' | 'TERRITORY_FULL' | 'PURCHASE_LOCKED' | 'HOLDING_LIMIT';
 
 export type ApplyResult =
@@ -48,10 +48,10 @@ export function soldierLimit(state: GameState, f: Faction): number {
   return ownedBy(state, f).length * CONFIG.soldier.limitPerOwnedTerritory;
 }
 
-/** 중립 점령 요구 공격력. 시작 후보의 값은 미정이라 null */
-export function requiredAttack(map: MapDef, id: string): number | null {
+/** 중립 점령 요구 공격력 (게임 시작 때의 시작 영토 선택에는 적용하지 않는다) */
+export function requiredAttack(map: MapDef, id: string): number {
   const def = map[id];
-  if (def.kind === 'start') return null;
+  if (def.kind === 'start') return CONFIG.requiredAttack.start;
   if (def.kind === 'high') return CONFIG.requiredAttack.high;
   return def.neighbors.some((n) => map[n].kind === 'high')
     ? CONFIG.requiredAttack.nearHigh
@@ -160,7 +160,6 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
       ensure(map[a.source].neighbors.includes(a.target), 'NOT_ADJACENT');
       ensure(target.owner === null, 'NOT_NEUTRAL');
       const required = requiredAttack(map, a.target);
-      ensure(required !== null, 'REQUIREMENT_UNDECIDED');
       const power = player.attackChips * CONFIG.chip.value
         + source.attackSoldiers * CONFIG.soldier.bonus;
       ensure(power >= required, 'NOT_ENOUGH_ATTACK');

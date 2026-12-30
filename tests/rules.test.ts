@@ -133,6 +133,10 @@ describe('중립 점령', () => {
     expect(s.players.allies.attackChips).toBe(8);
   });
 
+  it('고르지 않은 시작 후보의 요구 공격력은 10', () => {
+    expect(requiredAttack(map, 'sx')).toBe(10);
+  });
+
   it('인접해야 한다', () => {
     expect(err(started(), 'allies', { type: 'captureNeutral', source: 'sa', target: 'n2' }))
       .toBe('NOT_ADJACENT');
