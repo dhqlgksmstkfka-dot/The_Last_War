@@ -88,11 +88,11 @@ function passTurn(s: GameState, map: MapDef): void {
   next.ras = Math.min(CONFIG.maxRas, next.ras + turnIncome(s, map, s.turn));
 }
 
-/** 점령지로 옮길 수 있는 공격병 수 */
-export function movableAfterCapture(s: GameState, source: string, target: string): number {
+/** 점령지로 옮길 수 있는 병력 수 */
+export function movableAfterCapture(s: GameState, source: string, target: string, kind: SoldierKind): number {
   return Math.min(
-    s.territories[source].attackSoldiers,
-    CONFIG.soldier.maxPerTerritory - s.territories[target].attackSoldiers,
+    s.territories[source][soldiersKey(kind)],
+    CONFIG.soldier.maxPerTerritory - s.territories[target][soldiersKey(kind)],
   );
 }
 
@@ -100,7 +100,8 @@ export function movableAfterCapture(s: GameState, source: string, target: string
 function afterCapture(s: GameState, map: MapDef, f: Faction, source: string, target: string): void {
   s.winner = findWinner(s, map, f);
   if (s.winner) s.status = 'finished';
-  else if (movableAfterCapture(s, source, target) > 0) s.pendingOccupy = { source, target };
+  else if (movableAfterCapture(s, source, target, 'attack') > 0
+    || movableAfterCapture(s, source, target, 'defense') > 0) s.pendingOccupy = { source, target };
   else passTurn(s, map);
 }
 
@@ -166,9 +167,15 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
   if (a.type === 'occupy') {
     const occupy = s.pendingOccupy;
     ensure(occupy && s.turn === me, 'NOT_YOUR_TURN');
-    ensure(isCount(a.count, 0, movableAfterCapture(s, occupy.source, occupy.target)), 'INVALID_ACTION');
-    s.territories[occupy.source].attackSoldiers -= a.count;
-    s.territories[occupy.target].attackSoldiers += a.count;
+    // count는 공격병, defense는 방어병. 둘 다 확인한 뒤 옮긴다.
+    const moves = [['attack', a.count], ['defense', a.defense ?? 0]] as const;
+    for (const [kind, count] of moves) {
+      ensure(isCount(count, 0, movableAfterCapture(s, occupy.source, occupy.target, kind)), 'INVALID_ACTION');
+    }
+    for (const [kind, count] of moves) {
+      s.territories[occupy.source][soldiersKey(kind)] -= count;
+      s.territories[occupy.target][soldiersKey(kind)] += count;
+    }
     s.pendingOccupy = null;
     passTurn(s, map);
     return;

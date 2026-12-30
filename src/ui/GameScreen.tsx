@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { MAP } from '../../supabase/functions/_shared/engine/map.ts';
 import { movableAfterCapture } from '../../supabase/functions/_shared/engine/rules.ts';
-import type { GameAction, GameState } from '../../supabase/functions/_shared/engine/types.ts';
+import type { GameAction, GameState, SoldierKind } from '../../supabase/functions/_shared/engine/types.ts';
 import { Modal } from './controls.tsx';
 import { DefenseDialog, RemovalDialog, ReportDialog } from './Dialogs.tsx';
 import type { Game } from './game.ts';
@@ -24,7 +24,7 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
   const [confirmResign, setConfirmResign] = useState(false);
   const [dropError, setDropError] = useState('');
   /** 점령 후 '옮기기'를 고른 뒤 끌어다 놓은 수. null이면 아직 묻는 중 */
-  const [moved, setMoved] = useState<number | null>(null);
+  const [moved, setMoved] = useState<Record<SoldierKind, number> | null>(null);
 
   const player = state.players[me];
   const removing = player.attackExcess + player.defenseExcess > 0;
@@ -50,10 +50,11 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
   // 점령 후 이동은 확정 전까지 화면에만 반영한다
   const shown: GameState = occupy && moved ? structuredClone(state) : state;
   if (occupy && moved) {
-    shown.territories[occupy.source].attackSoldiers -= moved;
-    shown.territories[occupy.target].attackSoldiers += moved;
+    shown.territories[occupy.source].attackSoldiers -= moved.attack;
+    shown.territories[occupy.target].attackSoldiers += moved.attack;
+    shown.territories[occupy.source].defenseSoldiers -= moved.defense;
+    shown.territories[occupy.target].defenseSoldiers += moved.defense;
   }
-  const movable = occupy ? movableAfterCapture(state, occupy.source, occupy.target) : 0;
 
   const toAction = ({ kind, from }: Dragged, to: string): GameAction => from === null
     ? { type: 'placeSoldiers', territory: to, kind, count: 1 }
@@ -63,9 +64,10 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
     if (game.busy || !myTurn || removing) return false;
     if (from !== null && state.territories[from].owner !== me) return false;
     if (!occupy) return from !== null || player[kind === 'attack' ? 'attackReserve' : 'defenseReserve'] > 0;
-    // 점령 직후: '옮기기'를 고른 뒤, 출발 영토의 공격병만 (되돌리기 포함)
-    return moved !== null && kind === 'attack'
-      && (from === occupy.source ? moved < movable : from === occupy.target && moved > 0);
+    // 점령 직후: '옮기기'를 고른 뒤, 출발 영토의 병력만 (되돌리기 포함)
+    if (moved === null) return false;
+    if (from === occupy.source) return moved[kind] < movableAfterCapture(state, occupy.source, occupy.target, kind);
+    return from === occupy.target && moved[kind] > 0;
   };
   const canDrop = (soldier: Dragged, to: string) => {
     if (occupy) return to === (soldier.from === occupy.source ? occupy.target : occupy.source);
@@ -73,8 +75,9 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
   };
   const onDrop = (soldier: Dragged, to: string) => {
     if (occupy) {
-      if (canDrop(soldier, to)) setMoved((n) => (n ?? 0) + (soldier.from === occupy.source ? 1 : -1));
-      else setDropError(`지금은 ${occupy.source}의 공격병을 ${occupy.target}로만 옮길 수 있습니다`);
+      const step = soldier.from === occupy.source ? 1 : -1;
+      if (canDrop(soldier, to)) setMoved((n) => n && { ...n, [soldier.kind]: n[soldier.kind] + step });
+      else setDropError(`지금은 ${occupy.source}의 병력을 ${occupy.target}로만 옮길 수 있습니다`);
       return;
     }
     const action = toAction(soldier, to);
@@ -96,8 +99,8 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
         : [],
   );
 
-  const finishOccupy = async (count: number) => {
-    if (await game.dispatch({ type: 'occupy', count })) setMoved(null);
+  const finishOccupy = async ({ attack, defense }: Record<SoldierKind, number>) => {
+    if (await game.dispatch({ type: 'occupy', count: attack, defense })) setMoved(null);
   };
 
   return (
@@ -118,12 +121,12 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
           {moved === null ? (
             <>
               <b>{occupy.target} 점령! 병력을 옮기시겠습니까?</b>
-              <button className="primary" onClick={() => setMoved(0)}>옮기기</button>
-              <button disabled={game.busy} onClick={() => void finishOccupy(0)}>옮기지 않기</button>
+              <button className="primary" onClick={() => setMoved({ attack: 0, defense: 0 })}>옮기기</button>
+              <button disabled={game.busy} onClick={() => void finishOccupy({ attack: 0, defense: 0 })}>옮기지 않기</button>
             </>
           ) : (
             <>
-              <b>{occupy.source}의 공격병을 끌어서 {occupy.target}에 놓으세요. ({moved}개 옮김)</b>
+              <b>{occupy.source}의 병력을 끌어서 {occupy.target}에 놓으세요. (공격병 {moved.attack} · 방어병 {moved.defense} 옮김)</b>
               <button className="primary" disabled={game.busy} onClick={() => void finishOccupy(moved)}>완료</button>
             </>
           )}

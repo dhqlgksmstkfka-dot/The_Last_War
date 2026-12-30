@@ -76,7 +76,7 @@ export type GameAction =
   | { type: 'removeSoldiers'; territory: string | null; kind: SoldierKind; count: number }
   | { type: 'chooseStart'; territory: string }
   // 진행
-  | { type: 'occupy'; count: number }
+  | { type: 'occupy'; count: number; defense?: number }
   | { type: 'resign' };
 
 export interface BattleResult {

@@ -88,6 +88,20 @@ describe('시작과 턴', () => {
     expect(s).toMatchObject({ turn: 'axis', pendingOccupy: null });
   });
 
+  it('점령 후 방어병도 옮길 수 있고, 방어병만 있어도 선택을 기다린다', () => {
+    let s = started();
+    s = ok(s, 'allies', { type: 'placeSoldiers', territory: 'sa', kind: 'defense', count: 2 });
+    s.players.allies.attackChips = 10;
+    s = ok(s, 'allies', { type: 'captureNeutral', source: 'sa', target: 'n1' });
+    expect(s.pendingOccupy).toEqual({ source: 'sa', target: 'n1' });
+    expect(err(s, 'allies', { type: 'occupy', count: 0, defense: 3 })).toBe('INVALID_ACTION');
+    expect(err(s, 'allies', { type: 'occupy', count: 1, defense: 0 })).toBe('INVALID_ACTION');
+    expect(err(s, 'allies', { type: 'occupy', count: 0, defense: -1 })).toBe('INVALID_ACTION');
+    s = ok(s, 'allies', { type: 'occupy', count: 0, defense: 1 });
+    expect([s.territories.sa.defenseSoldiers, s.territories.n1.defenseSoldiers]).toEqual([1, 1]);
+    expect(s.turn).toBe('axis');
+  });
+
   it('기권하면 언제든 상대가 승리한다', () => {
     expect(ok(started(), 'axis', { type: 'resign' })).toMatchObject({ status: 'finished', winner: 'allies' });
   });
