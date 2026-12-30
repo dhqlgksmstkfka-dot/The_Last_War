@@ -20,7 +20,9 @@ button.primary, button.chosen { background: var(--ink); color: #fff; border-colo
 .top div { display: flex; gap: 8px; }
 
 main { display: grid; grid-template-columns: 210px 1fr 210px; gap: 12px; align-items: start; }
-.map { width: 100%; height: auto; grid-row: 1; grid-column: 2; }
+.board { grid-row: 1; grid-column: 2; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.map-wrap { position: relative; min-width: 0; }
+.map { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
 .player { background: var(--card); border-radius: 10px; padding: 12px; border: 2px solid var(--line); grid-row: 1; }
 .player.allies { grid-column: 1; }
 .player.axis { grid-column: 3; }
@@ -44,7 +46,7 @@ main { display: grid; grid-template-columns: 210px 1fr 210px; gap: 12px; align-i
 .territory.target polygon { stroke: #e07b00; stroke-width: 9; stroke-dasharray: 18 10; }
 .territory.selected polygon, .territory:focus-visible polygon { stroke: #000; stroke-width: 11; }
 
-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+footer { display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: 12px; align-items: start; }
 .card { background: var(--card); border-radius: 10px; padding: 14px; display: grid; gap: 8px; justify-items: start; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .label { min-width: 110px; }
@@ -61,11 +63,12 @@ footer { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: 
 
 @media (max-width: 900px) {
   main { grid-template-columns: 1fr 1fr; }
-  .map { grid-column: 1 / -1; }
+  .board { grid-column: 1 / -1; }
+  .map-scroll { overflow-x: auto; }
+  .map-box { min-width: 860px; }
   .player { grid-row: 2; }
   .player.allies { grid-column: 1; }
   .player.axis { grid-column: 2; }
-  footer { grid-template-columns: 1fr; }
 }
 
 .hint { color: #666; font-size: 13px; text-align: center; }
@@ -75,3 +78,43 @@ footer { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: 
 .code { font-size: 28px; font-weight: 700; letter-spacing: 4px; user-select: all; }
 .auth { justify-items: stretch; }
 .auth label { display: grid; gap: 4px; font-size: 14px; }
+
+.territory.droppable polygon { stroke: #128a3a; stroke-width: 10; }
+.piece { touch-action: none; }
+.piece.movable { cursor: grab; }
+.piece circle { fill: #1f2328; stroke: #fff; stroke-width: 3; }
+.piece circle.hit { fill: transparent; stroke: none; }
+.piece rect { fill: #fff; stroke: #1f2328; stroke-width: 4; }
+.territory .piece text { font-size: 25px; font-weight: 700; }
+.territory .piece.attack text { fill: #fff; }
+
+.tray { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: center;
+  background: var(--card); border-radius: 10px; padding: 10px; }
+.tray-group { display: inline-flex; gap: 6px; }
+.token { display: inline-grid; place-items: center; width: 36px; height: 36px; font-weight: 700; font-size: 15px;
+  border: 2px solid var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; }
+.token.attack { border-radius: 50%; background: var(--ink); color: #fff; }
+.token.defense { border-radius: 7px; background: #fff; color: var(--ink); }
+.token.movable { cursor: grab; }
+.token.ghost { position: fixed; transform: translate(-50%, -50%); pointer-events: none; z-index: 20;
+  box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
+
+.popover { position: absolute; z-index: 5; width: 230px; transform: translateY(-50%);
+  background: var(--card); border: 2px solid var(--ink); border-radius: 10px; padding: 10px 12px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .25); font-size: 14px; }
+.popover.left { transform: translate(-100%, -50%); }
+.popover > div { display: grid; gap: 6px; justify-items: start; }
+.popover-head { display: flex; gap: 6px; align-items: baseline; justify-self: stretch; }
+.popover-head button { margin-left: auto; padding: 0 8px; }
+.popover b.allies { color: var(--allies); }
+.popover b.axis { color: var(--axis); }
+
+.occupy-bar { position: sticky; top: 0; z-index: 8; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  justify-content: center; background: #fff3d6; border: 2px solid #e07b00; border-radius: 10px; padding: 10px; }
+
+/* 행동 버튼이 없는 정보 창은 클릭이 뒤의 맵으로 통과한다 */
+.popover:not(:has(button:not([aria-label='닫기']))) { pointer-events: none; }
+.popover button[aria-label='닫기'] { pointer-events: auto; }
+@media (max-width: 900px) {
+  .popover, .popover.left { position: static; transform: none; width: auto; margin-top: 8px; pointer-events: auto; }
+}

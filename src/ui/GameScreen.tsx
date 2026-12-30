@@ -1,12 +1,15 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MAP } from '../../supabase/functions/_shared/engine/map.ts';
+import { movableAfterCapture } from '../../supabase/functions/_shared/engine/rules.ts';
+import type { GameAction, GameState } from '../../supabase/functions/_shared/engine/types.ts';
 import { Modal } from './controls.tsx';
-import { DefenseDialog, OccupyDialog, RemovalDialog, ReportDialog } from './Dialogs.tsx';
+import { DefenseDialog, RemovalDialog, ReportDialog } from './Dialogs.tsx';
 import type { Game } from './game.ts';
-import { MapView } from './MapView.tsx';
-import { Shop, TerritoryPanel } from './Panels.tsx';
+import { Ghost, MapView, useDrag, type Dragged } from './MapView.tsx';
+import { Shop } from './Panels.tsx';
 import { PlayerPanel } from './PlayerPanel.tsx';
-import { FACTION } from './text.ts';
+import { TerritoryInfo } from './TerritoryInfo.tsx';
+import { ERROR, FACTION, SOLDIER } from './text.ts';
 
 export function GameScreen({ game, notice, endLabel, onEnd }: {
   game: Game;
@@ -17,24 +20,85 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
 }) {
   const { state, me } = game;
   const [selected, setSelected] = useState<string | null>(null);
+  const [lastOwn, setLastOwn] = useState<string | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
+  const [dropError, setDropError] = useState('');
+  /** 점령 후 '옮기기'를 고른 뒤 끌어다 놓은 수. null이면 아직 묻는 중 */
+  const [moved, setMoved] = useState<number | null>(null);
 
   const player = state.players[me];
   const removing = player.attackExcess + player.defenseExcess > 0;
   const defending = state.pendingBattle !== null && state.pendingBattle.attacker !== me;
-  const occupying = state.pendingOccupy !== null && state.turn === me;
+  const occupy = state.turn === me ? state.pendingOccupy : null;
+  const myTurn = state.status === 'playing' && state.turn === me;
+  const source = lastOwn && state.territories[lastOwn].owner === me ? lastOwn : null;
 
-  // 시작 전에는 시작 후보를, 그 뒤에는 선택한 내 영토에서 지금 점령·공격 가능한 곳을 강조한다
+  useEffect(() => {
+    setSelected(null);
+    setLastOwn(null);
+    setDropError('');
+    setMoved(null);
+  }, [state.turn, me]);
+
+  const select = (id: string | null) => {
+    setSelected((current) => (id === current ? null : id));
+    setDropError('');
+    if (id === null) setLastOwn(null);
+    else if (state.territories[id].owner === me) setLastOwn(id);
+  };
+
+  // 점령 후 이동은 확정 전까지 화면에만 반영한다
+  const shown: GameState = occupy && moved ? structuredClone(state) : state;
+  if (occupy && moved) {
+    shown.territories[occupy.source].attackSoldiers -= moved;
+    shown.territories[occupy.target].attackSoldiers += moved;
+  }
+  const movable = occupy ? movableAfterCapture(state, occupy.source, occupy.target) : 0;
+
+  const toAction = ({ kind, from }: Dragged, to: string): GameAction => from === null
+    ? { type: 'placeSoldiers', territory: to, kind, count: 1 }
+    : { type: 'moveSoldiers', from, to, kind, count: 1 };
+
+  const canDrag = ({ kind, from }: Dragged) => {
+    if (game.busy || !myTurn || removing) return false;
+    if (from !== null && state.territories[from].owner !== me) return false;
+    if (!occupy) return from !== null || player[kind === 'attack' ? 'attackReserve' : 'defenseReserve'] > 0;
+    // 점령 직후: '옮기기'를 고른 뒤, 출발 영토의 공격병만 (되돌리기 포함)
+    return moved !== null && kind === 'attack'
+      && (from === occupy.source ? moved < movable : from === occupy.target && moved > 0);
+  };
+  const canDrop = (soldier: Dragged, to: string) => {
+    if (occupy) return to === (soldier.from === occupy.source ? occupy.target : occupy.source);
+    return game.check(toAction(soldier, to)).ok;
+  };
+  const onDrop = (soldier: Dragged, to: string) => {
+    if (occupy) {
+      if (canDrop(soldier, to)) setMoved((n) => (n ?? 0) + (soldier.from === occupy.source ? 1 : -1));
+      else setDropError(`지금은 ${occupy.source}의 공격병을 ${occupy.target}로만 옮길 수 있습니다`);
+      return;
+    }
+    const action = toAction(soldier, to);
+    const result = game.check(action);
+    setDropError(result.ok ? '' : ERROR[result.error]);
+    if (result.ok) void game.dispatch(action);
+  };
+  const drag = useDrag({ canDrag, canDrop, onDrop });
+
+  // 시작 전에는 시작 후보를, 그 뒤에는 눌러 둔 내 영토에서 지금 점령·공격 가능한 곳을 강조한다
   const targets = new Set<string>(
-    state.status !== 'playing' || state.turn !== me ? []
+    !myTurn || occupy ? []
     : player.startTerritory === null
       ? Object.values(MAP).filter((d) => d.startFor === me).map((d) => d.id)
-      : selected && state.territories[selected].owner === me
-        ? MAP[selected].neighbors.filter((target) =>
-            game.check({ type: 'captureNeutral', source: selected, target }).ok
-            || game.check({ type: 'declareAttack', source: selected, target, chips: 0 }).ok)
+      : source
+        ? MAP[source].neighbors.filter((target) =>
+            game.check({ type: 'captureNeutral', source, target }).ok
+            || game.check({ type: 'declareAttack', source, target, chips: 0 }).ok)
         : [],
   );
+
+  const finishOccupy = async (count: number) => {
+    if (await game.dispatch({ type: 'occupy', count })) setMoved(null);
+  };
 
   return (
     <div className="app">
@@ -47,20 +111,63 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
           </button>
         </div>
       </header>
-      <p className="hint">액션을 사용하면 턴이 바로 끝납니다. 병력 배치와 이동은 액션 전에 하세요.</p>
+      <p className="hint">액션을 사용하면 턴이 바로 끝납니다. 병력은 액션 전에 끌어서 배치하고 옮기세요.</p>
+
+      {occupy && (
+        <div className="occupy-bar" role="status">
+          {moved === null ? (
+            <>
+              <b>{occupy.target} 점령! 병력을 옮기시겠습니까?</b>
+              <button className="primary" onClick={() => setMoved(0)}>옮기기</button>
+              <button disabled={game.busy} onClick={() => void finishOccupy(0)}>옮기지 않기</button>
+            </>
+          ) : (
+            <>
+              <b>{occupy.source}의 공격병을 끌어서 {occupy.target}에 놓으세요. ({moved}개 옮김)</b>
+              <button className="primary" disabled={game.busy} onClick={() => void finishOccupy(moved)}>완료</button>
+            </>
+          )}
+        </div>
+      )}
 
       <main>
-        <PlayerPanel state={state} faction="allies" active={state.turn === 'allies'} />
-        <MapView state={state} selected={selected} targets={targets} onSelect={setSelected} />
-        <PlayerPanel state={state} faction="axis" active={state.turn === 'axis'} />
+        <PlayerPanel state={shown} faction="allies" active={state.turn === 'allies'} />
+        <div className="board">
+          <MapView state={shown} selected={selected} targets={targets} onSelect={select}
+            drag={drag} canDrag={canDrag} canDrop={canDrop}
+            popover={selected && (
+              <TerritoryInfo key={selected} game={game} id={selected} source={source}
+                onClose={() => select(null)} />
+            )} />
+          <div className="tray">
+            <b>{FACTION[me]} 대기 병력</b>
+            {(['attack', 'defense'] as const).map((kind) => {
+              const count = kind === 'attack' ? player.attackReserve : player.defenseReserve;
+              return (
+                <span key={kind} className="tray-group" aria-label={`대기 ${SOLDIER[kind]} ${count}개`}>
+                  {Array.from({ length: count }, (_, i) => (
+                    <span key={i} data-reserve={kind}
+                      className={`token ${kind}${canDrag({ kind, from: null }) ? ' movable' : ''}`}
+                      onPointerDown={drag.start({ kind, from: null })}>
+                      {kind === 'attack' ? '공' : '방'}
+                    </span>
+                  ))}
+                  {count === 0 && <small>{SOLDIER[kind]} 없음</small>}
+                </span>
+              );
+            })}
+            {dropError && <span role="alert" className="warn">{dropError}</span>}
+          </div>
+        </div>
+        <PlayerPanel state={shown} faction="axis" active={state.turn === 'axis'} />
       </main>
 
       <footer>
-        <TerritoryPanel game={game} id={selected} />
         <Shop game={game} />
       </footer>
+      <Ghost drag={drag} />
 
-      {/* 한 번에 하나만: 승리 → 전투 결과 → 병력 제거 → 방어 → 점령 후 이동 */}
+      {/* 한 번에 하나만: 승리 → 전투 결과 → 병력 제거 → 방어 */}
       {state.winner ? (
         <Modal title={`${FACTION[state.winner]} 승리!`}>
           {game.report && <p className="score">{game.report.attackTotal} : {game.report.defenseTotal}</p>}
@@ -72,8 +179,6 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
         <RemovalDialog game={game} />
       ) : defending ? (
         <DefenseDialog game={game} />
-      ) : occupying ? (
-        <OccupyDialog game={game} />
       ) : confirmResign ? (
         <Modal title="기권">
           <p>{FACTION[me]}이 기권하면 상대가 승리합니다. 기권할까요?</p>

@@ -1,5 +1,5 @@
 import { CONFIG } from '../../supabase/functions/_shared/engine/config.ts';
-import { movableAfterCapture, ownedBy } from '../../supabase/functions/_shared/engine/rules.ts';
+import { ownedBy } from '../../supabase/functions/_shared/engine/rules.ts';
 import type { SoldierKind } from '../../supabase/functions/_shared/engine/types.ts';
 import { ActionButton, Modal, Stepper, useClamped } from './controls.tsx';
 import { FACTION, SOLDIER } from './text.ts';
@@ -79,25 +79,6 @@ export function RemovalDialog({ game }: { game: Game }) {
       <p>영토를 잃어 보유 한도를 넘었습니다. 제거할 병력을 고르세요.</p>
       {rows('attack')}
       {rows('defense')}
-    </Modal>
-  );
-}
-
-export function OccupyDialog({ game }: { game: Game }) {
-  const { source, target } = game.state.pendingOccupy!;
-  const from = game.state.territories[source].attackSoldiers;
-  const max = movableAfterCapture(game.state, source, target);
-  const [count, setCount] = useClamped(0, 0, max);
-  return (
-    <Modal title={`${target} 점령`}>
-      <p>{source}의 공격병을 {target} 영토로 옮길까요? 정하면 턴이 끝납니다.</p>
-      <div className="row">
-        <span className="label">옮길 공격병 <small>{source}에 {from}</small></span>
-        <Stepper label="옮길 공격병" value={count} min={0} max={max} onChange={setCount} />
-      </div>
-      <ActionButton game={game} action={{ type: 'occupy', count }}>
-        {count > 0 ? `${count}개 옮기기` : '옮기지 않기'}
-      </ActionButton>
     </Modal>
   );
 }
