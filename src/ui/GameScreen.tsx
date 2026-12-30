@@ -39,6 +39,11 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
     setDropError('');
     setMoved(null);
   }, [state.turn, me]);
+  // 점령하면 정보 창을 닫아 병력을 끌 자리를 비운다
+  const occupying = state.pendingOccupy !== null;
+  useEffect(() => {
+    if (occupying) setSelected(null);
+  }, [occupying]);
 
   const select = (id: string | null) => {
     setSelected((current) => (id === current ? null : id));
@@ -61,7 +66,8 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
     : { type: 'moveSoldiers', from, to, kind, count: 1 };
 
   const canDrag = ({ kind, from }: Dragged) => {
-    if (game.busy || !myTurn || removing) return false;
+    // 점령 후 이동은 '완료' 전까지 화면에서만 옮기므로, 서버 응답을 읽는 중에도 끌 수 있다
+    if ((game.busy && !occupy) || !myTurn || removing) return false;
     if (from !== null && state.territories[from].owner !== me) return false;
     if (!occupy) return from !== null || player[kind === 'attack' ? 'attackReserve' : 'defenseReserve'] > 0;
     // 점령 직후: '옮기기'를 고른 뒤, 출발 영토의 병력만 (되돌리기 포함)
