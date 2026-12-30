@@ -30,9 +30,7 @@ const err = (s: GameState, f: Faction, a: GameAction) => {
 function started(): GameState {
   let s = createInitialState(map);
   s = ok(s, 'allies', { type: 'chooseStart', territory: 'sa' });
-  s = ok(s, 'allies', { type: 'endTurn' });
-  s = ok(s, 'axis', { type: 'chooseStart', territory: 'sx' });
-  return ok(s, 'axis', { type: 'endTurn' });
+  return ok(s, 'axis', { type: 'chooseStart', territory: 'sx' });
 }
 
 /** 연합국 n1(공격병 n) → 추축국 n2(방어병 m) */
@@ -50,28 +48,48 @@ function fight(s: GameState, attack: number, defense: number) {
   return r;
 }
 
+const buyChip: GameAction = { type: 'buyChips', kind: 'attack', count: 1 };
+
 describe('시작과 턴', () => {
-  it('시작 영토 선택은 첫 턴의 액션을 소모하며 먼저 해야 한다', () => {
+  it('시작 영토를 먼저 골라야 하고, 고르면 턴이 넘어간다', () => {
     const s = createInitialState(map);
-    expect(err(s, 'allies', { type: 'endTurn' })).toBe('START_REQUIRED');
-    expect(err(s, 'allies', { type: 'buyChips', kind: 'attack', count: 1 })).toBe('START_REQUIRED');
+    expect(err(s, 'allies', buyChip)).toBe('START_REQUIRED');
     expect(err(s, 'allies', { type: 'chooseStart', territory: 'sx' })).toBe('NOT_START_CANDIDATE');
     const next = ok(s, 'allies', { type: 'chooseStart', territory: 'sa' });
-    expect(next.actionUsed).toBe(true);
-    expect(err(next, 'allies', { type: 'buyChips', kind: 'attack', count: 1 })).toBe('ACTION_USED');
+    expect(next).toMatchObject({ turn: 'axis', actionUsed: false });
     expect(s.territories.sa.owner).toBeNull(); // 입력은 바뀌지 않는다
   });
 
-  it('턴 시작 수입은 기본 1 + 영토, 상한 65', () => {
+  it('액션을 쓰면 턴이 넘어가고 다음 진영이 수입을 받는다 (상한 65)', () => {
     const s = started(); // 연합국: 41 + 1(기본) + 1(시작 영토)
     expect(s.players.allies.ras).toBe(43);
     s.players.axis.ras = 64;
     s.territories.h1.owner = 'axis';
-    expect(ok(s, 'allies', { type: 'endTurn' }).players.axis.ras).toBe(65);
+    const next = ok(s, 'allies', buyChip);
+    expect(next).toMatchObject({ turn: 'axis' });
+    expect(next.players.axis.ras).toBe(65);
+    expect(err(next, 'allies', buyChip)).toBe('NOT_YOUR_TURN');
   });
 
-  it('상대 차례에는 행동할 수 없다', () => {
-    expect(err(started(), 'axis', { type: 'endTurn' })).toBe('NOT_YOUR_TURN');
+  it('액션 없이 턴을 넘길 수 없다', () => {
+    expect(err(started(), 'allies', { type: 'endTurn' } as unknown as GameAction)).toBe('INVALID_ACTION');
+  });
+
+  it('점령 후 옮길 공격병이 있으면 선택한 뒤에 턴이 넘어간다', () => {
+    let s = started();
+    s = ok(s, 'allies', { type: 'placeSoldiers', territory: 'sa', kind: 'attack', count: 2 });
+    s = ok(s, 'allies', { type: 'captureNeutral', source: 'sa', target: 'n1' });
+    expect(s).toMatchObject({ turn: 'allies', pendingOccupy: { source: 'sa', target: 'n1' } });
+    expect(err(s, 'allies', buyChip)).toBe('OCCUPY_PENDING');
+    expect(err(s, 'axis', { type: 'occupy', count: 0 })).toBe('NOT_YOUR_TURN');
+    expect(err(s, 'allies', { type: 'occupy', count: 3 })).toBe('INVALID_ACTION');
+    s = ok(s, 'allies', { type: 'occupy', count: 1 });
+    expect([s.territories.sa.attackSoldiers, s.territories.n1.attackSoldiers]).toEqual([1, 1]);
+    expect(s).toMatchObject({ turn: 'axis', pendingOccupy: null });
+  });
+
+  it('기권하면 언제든 상대가 승리한다', () => {
+    expect(ok(started(), 'axis', { type: 'resign' })).toMatchObject({ status: 'finished', winner: 'allies' });
   });
 });
 
@@ -103,7 +121,7 @@ describe('구매와 병력', () => {
     s = ok(s, 'allies', { type: 'moveSoldiers', from: 'sa', to: 'h1', kind: 'attack', count: 2 });
     expect(s.territories.h1.attackSoldiers).toBe(2);
     expect(s.actionUsed).toBe(false);
-    const theirs = ok(s, 'allies', { type: 'endTurn' });
+    const theirs = ok(s, 'allies', buyChip);
     expect(err(theirs, 'allies', { type: 'moveSoldiers', from: 'h1', to: 'sa', kind: 'attack', count: 1 }))
       .toBe('NOT_YOUR_TURN');
   });
@@ -148,7 +166,7 @@ describe('전투', () => {
     const s = ok(front(0, 1), 'allies', { type: 'declareAttack', source: 'n1', target: 'n2', chips: 2 });
     expect(err(s, 'axis', { type: 'defend', chips: 3 })).toBe('CHIP_CAP');
     expect(err(s, 'allies', { type: 'defend', chips: 0 })).toBe('NOT_YOUR_TURN');
-    expect(err(s, 'allies', { type: 'endTurn' })).toBe('BATTLE_PENDING');
+    expect(err(s, 'allies', buyChip)).toBe('BATTLE_PENDING');
   });
 
   it('공격이 높으면 방어병이 피해를 입고 칩이 소모된다', () => {
@@ -176,13 +194,17 @@ describe('전투', () => {
     expect(r.state.territories.n2).toEqual({ owner: 'allies', attackSoldiers: 0, defenseSoldiers: 0 });
   });
 
+  it('전투가 끝나면 턴이 넘어간다', () => {
+    expect(fight(front(1, 3), 7, 1).state.turn).toBe('axis');
+  });
+
   it('영토를 잃어 한도를 넘으면 제거할 때까지 진행할 수 없다', () => {
     let s = fight(front(0, 0), 1, 0).state; // 추축국: 시작 영토 1개, 대기 병력 3/3
     expect(s.players.axis).toMatchObject({ attackExcess: 1, defenseExcess: 1 });
-    expect(err(s, 'allies', { type: 'endTurn' })).toBe('REMOVAL_REQUIRED');
+    expect(err(s, 'axis', buyChip)).toBe('REMOVAL_REQUIRED');
     s = ok(s, 'axis', { type: 'removeSoldiers', territory: null, kind: 'attack', count: 1 });
     s = ok(s, 'axis', { type: 'removeSoldiers', territory: null, kind: 'defense', count: 1 });
-    expect(ok(s, 'allies', { type: 'endTurn' }).turn).toBe('axis');
+    expect(ok(s, 'axis', buyChip).turn).toBe('allies');
   });
 });
 
@@ -193,7 +215,7 @@ describe('승리', () => {
     s = ok(s, 'allies', { type: 'declareAttack', source: 'n3', target: 'sx', chips: 1 });
     s = ok(s, 'axis', { type: 'defend', chips: 0 });
     expect(s).toMatchObject({ status: 'finished', winner: 'allies' });
-    expect(err(s, 'allies', { type: 'endTurn' })).toBe('GAME_NOT_ACTIVE');
+    expect(err(s, 'allies', buyChip)).toBe('GAME_NOT_ACTIVE');
   });
 
   it('일반 영토 5개면 승리하고 시작 영토는 세지 않는다', () => {
@@ -208,7 +230,7 @@ describe('승리', () => {
     const four = applyAction(s, wide, 'allies', { type: 'captureNeutral', source: 'sa', target: 'n3' });
     expect(four.ok && four.state.winner).toBeNull();
     if (!four.ok) return;
-    four.state.actionUsed = false;
+    four.state.turn = 'allies';
     const five = applyAction(four.state, wide, 'allies', { type: 'captureNeutral', source: 'sa', target: 'n4' });
     expect(five.ok && five.state.winner).toBe('allies');
   });

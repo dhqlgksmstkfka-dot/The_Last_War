@@ -5,7 +5,7 @@ import { requiredAttack } from '../../supabase/functions/_shared/engine/rules.ts
 import type { GameAction, SoldierKind } from '../../supabase/functions/_shared/engine/types.ts';
 import { ActionButton, Stepper, useClamped } from './controls.tsx';
 import { FACTION, KIND, SOLDIER } from './text.ts';
-import type { Game } from './useGame.ts';
+import type { Game } from './game.ts';
 
 const KINDS: SoldierKind[] = ['attack', 'defense'];
 
@@ -26,7 +26,7 @@ export function Shop({ game }: { game: Game }) {
   const { chip, soldier } = CONFIG;
   return (
     <section className="card">
-      <h3>구매 <small>액션 1회 · 한 종류만</small></h3>
+      <h3>구매 <small>액션 1회 · 한 종류만 · 사면 턴 종료</small></h3>
       {KINDS.map((kind) => (
         <ShopRow key={`chip-${kind}`} game={game} label={kind === 'attack' ? '공격 칩' : '방어 칩'}
           price={chip.price} max={chip.maxPerPurchase}
@@ -73,7 +73,7 @@ function Offense({ game, target }: { game: Game; target: string }) {
         <>
           <p>공격력 {maxChips * CONFIG.chip.value + bonus} (칩 {maxChips} + 공격병 {bonus}) / 요구 {requiredAttack(MAP, target)}
             <small> · 칩은 소모되지 않습니다</small></p>
-          <ActionButton game={game} action={{ type: 'captureNeutral', source, target }}>점령하기</ActionButton>
+          <ActionButton game={game} action={{ type: 'captureNeutral', source, target }}>점령하기 (턴 종료)</ActionButton>
         </>
       ) : (
         <>
@@ -83,7 +83,7 @@ function Offense({ game, target }: { game: Game; target: string }) {
           </div>
           <p>총 공격력 {chips * CONFIG.chip.value + bonus} (칩 {chips} + 공격병 {bonus})</p>
           {soldiers === 0 && <p className="warn">공격병 없이 칩만으로 공격하는 것은 추천하지 않습니다.</p>}
-          <ActionButton game={game} action={{ type: 'declareAttack', source, target, chips }}>공격하기</ActionButton>
+          <ActionButton game={game} action={{ type: 'declareAttack', source, target, chips }}>공격하기 (턴 종료)</ActionButton>
         </>
       )}
     </>
@@ -146,7 +146,7 @@ export function TerritoryPanel({ game, id }: { game: Game; id: string | null }) 
       {!started ? (
         def.startFor === me && t.owner === null ? (
           <ActionButton game={game} action={{ type: 'chooseStart', territory: id }}>
-            {id}에서 시작하기 (액션 사용)
+            {id}에서 시작하기 (턴 종료)
           </ActionButton>
         ) : <p className="note">테두리가 강조된 시작 후보 중 하나를 고르세요.</p>
       ) : t.owner === me ? (

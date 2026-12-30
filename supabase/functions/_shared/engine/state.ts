@@ -34,5 +34,6 @@ export function createInitialState(map: MapDef): GameState {
     players,
     territories,
     pendingBattle: null,
+    pendingOccupy: null,
   };
 }

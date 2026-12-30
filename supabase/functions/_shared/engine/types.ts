@@ -44,6 +44,12 @@ export interface PendingBattle {
   attackerChips: number;
 }
 
+/** 점령 직후, 공격자가 공격병을 옮길지 정하는 중 */
+export interface PendingOccupy {
+  source: string;
+  target: string;
+}
+
 export interface GameState {
   status: GameStatus;
   turn: Faction;
@@ -52,6 +58,7 @@ export interface GameState {
   players: Record<Faction, PlayerState>;
   territories: Record<string, TerritoryState>;
   pendingBattle: PendingBattle | null;
+  pendingOccupy: PendingOccupy | null;
 }
 
 /** 클라이언트가 보내는 요청. 결과 값은 담지 않는다. */
@@ -69,7 +76,8 @@ export type GameAction =
   | { type: 'removeSoldiers'; territory: string | null; kind: SoldierKind; count: number }
   | { type: 'chooseStart'; territory: string }
   // 진행
-  | { type: 'endTurn' };
+  | { type: 'occupy'; count: number }
+  | { type: 'resign' };
 
 export interface BattleResult {
   attackTotal: number;

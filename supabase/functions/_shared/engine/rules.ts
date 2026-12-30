@@ -4,7 +4,7 @@ import type {
 } from './types.ts';
 
 export type RuleError =
-  | 'INVALID_ACTION' | 'GAME_NOT_ACTIVE' | 'NOT_YOUR_TURN' | 'BATTLE_PENDING' | 'NO_BATTLE'
+  | 'INVALID_ACTION' | 'GAME_NOT_ACTIVE' | 'NOT_YOUR_TURN' | 'BATTLE_PENDING' | 'NO_BATTLE' | 'OCCUPY_PENDING'
   | 'REMOVAL_REQUIRED' | 'ACTION_USED' | 'START_REQUIRED' | 'ALREADY_STARTED'
   | 'NOT_START_CANDIDATE' | 'NOT_OWNER' | 'NOT_NEUTRAL' | 'NOT_ENEMY' | 'NOT_ADJACENT'
   | 'NOT_ENOUGH_ATTACK' | 'NOT_ENOUGH_RAS' | 'NOT_ENOUGH_CHIPS'
@@ -80,6 +80,30 @@ const isCount = (n: unknown, min: number, max: number) =>
   Number.isInteger(n) && (n as number) >= min && (n as number) <= max;
 const isKind = (k: unknown) => k === 'attack' || k === 'defense';
 
+/** 액션을 쓰면 턴이 바로 넘어가고, 다음 진영이 턴 시작 수입을 받는다 */
+function passTurn(s: GameState, map: MapDef): void {
+  s.turn = opponentOf(s.turn);
+  s.actionUsed = false;
+  const next = s.players[s.turn];
+  next.ras = Math.min(CONFIG.maxRas, next.ras + turnIncome(s, map, s.turn));
+}
+
+/** 점령지로 옮길 수 있는 공격병 수 */
+export function movableAfterCapture(s: GameState, source: string, target: string): number {
+  return Math.min(
+    s.territories[source].attackSoldiers,
+    CONFIG.soldier.maxPerTerritory - s.territories[target].attackSoldiers,
+  );
+}
+
+/** 점령 뒤: 승리하면 끝, 옮길 병력이 있으면 선택을 기다리고, 없으면 턴을 넘긴다 */
+function afterCapture(s: GameState, map: MapDef, f: Faction, source: string, target: string): void {
+  s.winner = findWinner(s, map, f);
+  if (s.winner) s.status = 'finished';
+  else if (movableAfterCapture(s, source, target) > 0) s.pendingOccupy = { source, target };
+  else passTurn(s, map);
+}
+
 /**
  * 모든 행동의 단일 진입점. 입력 상태는 바꾸지 않는다.
  * action은 네트워크에서 온 값이므로 형식도 여기서 검사한다.
@@ -114,6 +138,15 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
     return t;
   };
 
+  // 기권은 차례와 상관없이 언제든 할 수 있다.
+  if (a.type === 'resign') {
+    s.winner = opponentOf(me);
+    s.status = 'finished';
+    s.pendingBattle = null;
+    s.pendingOccupy = null;
+    return;
+  }
+
   // 한도 초과분 제거는 차례와 무관하며, 끝날 때까지 다른 행동은 받지 않는다.
   if (a.type === 'removeSoldiers') {
     ensure(isKind(a.kind), 'INVALID_ACTION');
@@ -129,12 +162,24 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
     player[excessKey(a.kind)] -= a.count;
     return;
   }
+  // 점령 후 이동 선택. 상대의 병력 제거를 기다리지 않는다.
+  if (a.type === 'occupy') {
+    const occupy = s.pendingOccupy;
+    ensure(occupy && s.turn === me, 'NOT_YOUR_TURN');
+    ensure(isCount(a.count, 0, movableAfterCapture(s, occupy.source, occupy.target)), 'INVALID_ACTION');
+    s.territories[occupy.source].attackSoldiers -= a.count;
+    s.territories[occupy.target].attackSoldiers += a.count;
+    s.pendingOccupy = null;
+    passTurn(s, map);
+    return;
+  }
   ensure(Object.values(s.players).every((p) => p.attackExcess === 0 && p.defenseExcess === 0),
     'REMOVAL_REQUIRED');
 
   if (a.type === 'defend') return defend(s, map, me, a.chips);
   ensure(s.status !== 'battle', 'BATTLE_PENDING');
   ensure(s.turn === me, 'NOT_YOUR_TURN');
+  ensure(!s.pendingOccupy, 'OCCUPY_PENDING');
 
   const spendAction = () => {
     ensure(!s.actionUsed, 'ACTION_USED');
@@ -151,6 +196,7 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
       spendAction();
       t.owner = me;
       player.startTerritory = a.territory;
+      passTurn(s, map);
       return;
     }
     case 'captureNeutral': {
@@ -165,8 +211,7 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
       ensure(power >= required, 'NOT_ENOUGH_ATTACK');
       spendAction();
       target.owner = me;
-      s.winner = findWinner(s, map, me);
-      if (s.winner) s.status = 'finished';
+      afterCapture(s, map, me, a.source, a.target);
       return;
     }
     case 'buyChips': {
@@ -177,6 +222,7 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
       spendAction();
       player.ras -= cost;
       player[a.kind === 'attack' ? 'attackChips' : 'defenseChips'] += a.count;
+      passTurn(s, map);
       return;
     }
     case 'buySoldiers': {
@@ -189,6 +235,7 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
       spendAction();
       player.ras -= cost;
       player[reserveKey(a.kind)] += a.count;
+      passTurn(s, map);
       return;
     }
     case 'declareAttack': {
@@ -223,14 +270,6 @@ function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResul
       ensure(to[soldiersKey(a.kind)] + a.count <= CONFIG.soldier.maxPerTerritory, 'TERRITORY_FULL');
       from[soldiersKey(a.kind)] -= a.count;
       to[soldiersKey(a.kind)] += a.count;
-      return;
-    }
-    case 'endTurn': {
-      requireStart();
-      s.turn = opponentOf(me);
-      s.actionUsed = false;
-      const next = s.players[s.turn];
-      next.ras = Math.min(CONFIG.maxRas, next.ras + turnIncome(s, map, s.turn));
       return;
     }
     default:
@@ -271,10 +310,8 @@ function defend(s: GameState, map: MapDef, me: Faction, chips: number): BattleRe
       captured = true;
       target.owner = battle.attacker;
       target.attackSoldiers = 0; // 그곳에 있던 방어 측 공격병은 사라진다
-      s.winner = findWinner(s, map, battle.attacker);
-      if (s.winner) {
-        s.status = 'finished';
-      } else {
+      // 승리하지 않았다면 잃은 쪽의 한도 초과분을 계산한다
+      if (!findWinner(s, map, battle.attacker)) {
         const limit = soldierLimit(s, me);
         defender.attackExcess = Math.max(0, soldierCount(s, me, 'attack') - limit);
         defender.defenseExcess = Math.max(0, soldierCount(s, me, 'defense') - limit);
@@ -283,5 +320,7 @@ function defend(s: GameState, map: MapDef, me: Faction, chips: number): BattleRe
   } else {
     source.attackSoldiers = Math.max(0, source.attackSoldiers - damage);
   }
+  if (captured) afterCapture(s, map, battle.attacker, battle.source, battle.target);
+  else passTurn(s, map);
   return { attackTotal, defenseTotal, damage, captured };
 }

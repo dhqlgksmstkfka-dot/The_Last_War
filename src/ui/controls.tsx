@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { GameAction } from '../../supabase/functions/_shared/engine/types.ts';
 import { ERROR } from './text.ts';
-import type { Game } from './useGame.ts';
+import type { Game } from './game.ts';
 
 /** 규칙 모듈이 거절하면 비활성화하고 이유를 함께 보여 준다 */
 export function ActionButton({ game, action, children, onDone }: {
@@ -10,7 +10,8 @@ export function ActionButton({ game, action, children, onDone }: {
   const result = game.check(action);
   return (
     <span className="action">
-      <button disabled={!result.ok} onClick={() => { if (game.dispatch(action)) onDone?.(); }}>
+      <button disabled={!result.ok || game.busy}
+        onClick={async () => { if (await game.dispatch(action)) onDone?.(); }}>
         {children}
       </button>
       {!result.ok && <small className="why">{ERROR[result.error]}</small>}

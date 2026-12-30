@@ -1,9 +1,9 @@
 import { CONFIG } from '../../supabase/functions/_shared/engine/config.ts';
-import { ownedBy } from '../../supabase/functions/_shared/engine/rules.ts';
+import { movableAfterCapture, ownedBy } from '../../supabase/functions/_shared/engine/rules.ts';
 import type { SoldierKind } from '../../supabase/functions/_shared/engine/types.ts';
 import { ActionButton, Modal, Stepper, useClamped } from './controls.tsx';
 import { FACTION, SOLDIER } from './text.ts';
-import type { BattleReport, Game } from './useGame.ts';
+import type { BattleReport, Game } from './game.ts';
 
 export function DefenseDialog({ game }: { game: Game }) {
   const { state, me } = game;
@@ -83,24 +83,21 @@ export function RemovalDialog({ game }: { game: Game }) {
   );
 }
 
-export function ConquestDialog({ game }: { game: Game }) {
-  const { source, target } = game.conquest!;
+export function OccupyDialog({ game }: { game: Game }) {
+  const { source, target } = game.state.pendingOccupy!;
   const from = game.state.territories[source].attackSoldiers;
-  const room = CONFIG.soldier.maxPerTerritory - game.state.territories[target].attackSoldiers;
-  const max = Math.min(from, room);
+  const max = movableAfterCapture(game.state, source, target);
   const [count, setCount] = useClamped(0, 0, max);
-  const confirm = () => {
-    if (count > 0) game.dispatch({ type: 'moveSoldiers', from: source, to: target, kind: 'attack', count });
-    game.closeConquest();
-  };
   return (
     <Modal title={`${target} 점령`}>
-      <p>{source}의 공격병을 {target} 영토로 옮길까요?</p>
+      <p>{source}의 공격병을 {target} 영토로 옮길까요? 정하면 턴이 끝납니다.</p>
       <div className="row">
         <span className="label">옮길 공격병 <small>{source}에 {from}</small></span>
         <Stepper label="옮길 공격병" value={count} min={0} max={max} onChange={setCount} />
       </div>
-      <button onClick={confirm}>{count > 0 ? `${count}개 옮기기` : '옮기지 않기'}</button>
+      <ActionButton game={game} action={{ type: 'occupy', count }}>
+        {count > 0 ? `${count}개 옮기기` : '옮기지 않기'}
+      </ActionButton>
     </Modal>
   );
 }

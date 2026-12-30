@@ -11,6 +11,7 @@ export const ERROR: Record<RuleError, string> = {
   NOT_YOUR_TURN: '지금은 당신의 차례가 아닙니다',
   BATTLE_PENDING: '방어자의 응답을 기다리는 중입니다',
   NO_BATTLE: '진행 중인 전투가 없습니다',
+  OCCUPY_PENDING: '점령지로 옮길 병력을 먼저 정해야 합니다',
   REMOVAL_REQUIRED: '초과 병력을 먼저 제거해야 합니다',
   ACTION_USED: '이번 턴의 액션을 이미 사용했습니다',
   START_REQUIRED: '먼저 시작 영토를 골라야 합니다',
@@ -29,3 +30,14 @@ export const ERROR: Record<RuleError, string> = {
   PURCHASE_LOCKED: '초기 병력을 한 번 배치해야 살 수 있습니다',
   HOLDING_LIMIT: '보유 한도(영토 수 × 2)를 넘습니다',
 };
+
+const SERVER_ERROR_TEXT: Record<string, string> = {
+  VERSION_CONFLICT: '상태가 바뀌었습니다. 다시 시도하세요',
+  UNAUTHORIZED: '다시 로그인하세요',
+  GOOGLE_ONLY: 'Google 계정으로 로그인해야 합니다',
+  GAME_NOT_JOINABLE: '참가할 수 없는 코드입니다',
+  NETWORK: '서버에 연결하지 못했습니다',
+};
+
+export const errorText = (code: string): string =>
+  SERVER_ERROR_TEXT[code] ?? (ERROR as Record<string, string>)[code] ?? '서버 오류가 발생했습니다';

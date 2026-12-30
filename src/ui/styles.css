@@ -67,3 +67,9 @@ footer { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: 
   .player.axis { grid-column: 2; }
   footer { grid-template-columns: 1fr; }
 }
+
+.hint { color: #666; font-size: 13px; text-align: center; }
+.home { max-width: 520px; margin: 0 auto; padding: 24px 12px; display: grid; gap: 12px; }
+.home h1 { text-align: center; }
+.home input { font: inherit; padding: 6px 10px; border: 1px solid #999; border-radius: 6px; min-width: 0; }
+.code { font-size: 28px; font-weight: 700; letter-spacing: 4px; user-select: all; }

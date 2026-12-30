@@ -12,3 +12,4 @@ The Last War Boardgame
 - [상태 구조](docs/04-state.md)
 - [맵 초안](docs/map/draft.png)
 - [화면](docs/05-ui.md)
+- [온라인](docs/06-online.md)

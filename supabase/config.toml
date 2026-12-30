@@ -1,0 +1,6 @@
+# 로그인은 함수 안에서 auth.getUser로 확인한다 (_shared/server.ts)
+[functions.game-action]
+verify_jwt = false
+
+[functions.lobby]
+verify_jwt = false

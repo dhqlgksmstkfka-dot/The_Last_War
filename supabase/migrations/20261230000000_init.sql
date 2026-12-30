@@ -18,6 +18,8 @@ create table public.games (
   action_used boolean not null default false,
   winner public.faction,
   version integer not null default 0,
+  -- 점령 직후 공격병 이동 선택 대기 {source, target}
+  pending_occupy jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check ((status = 'finished') = (winner is not null))
@@ -149,6 +151,7 @@ language sql stable security invoker set search_path = '' as $$
     'turn', g.turn,
     'actionUsed', g.action_used,
     'winner', g.winner,
+    'pendingOccupy', g.pending_occupy,
     'players', (
       select jsonb_object_agg(p.faction, jsonb_build_object(
         'userId', p.user_id, 'ras', p.ras,
@@ -235,6 +238,8 @@ begin
     turn = (p_state->>'turn')::public.faction,
     action_used = (p_state->>'actionUsed')::boolean,
     winner = (p_state->>'winner')::public.faction,
+    pending_occupy = case when jsonb_typeof(p_state->'pendingOccupy') = 'object'
+      then p_state->'pendingOccupy' end,
     version = version + 1,
     updated_at = now()
   where id = p_game and version = p_expected_version

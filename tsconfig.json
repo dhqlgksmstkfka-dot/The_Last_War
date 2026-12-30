@@ -16,7 +16,8 @@
     ]
   },
   "include": [
-    "supabase/functions/_shared",
+    "supabase/functions/_shared/engine",
+    "supabase/functions/_shared/handlers.ts",
     "src",
     "tests"
   ]
