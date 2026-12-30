@@ -16,6 +16,8 @@ export interface Game {
   closeReport: () => void;
   /** 상대가 떠나서 끝난 온라인 게임 */
   forfeit?: boolean;
+  /** 내 진영이 정해진 온라인 게임 */
+  online?: boolean;
 }
 
 /** 지금 조작해야 하는 진영: 초과 병력 제거 > 방어 > 차례 */

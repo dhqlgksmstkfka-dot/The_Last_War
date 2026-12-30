@@ -127,6 +127,7 @@ export function useOnlineGame(gameId: string, userId: string): Online {
     game: {
       state: snapshot, me, busy, check, dispatch, report, closeReport: () => setReport(null),
       forfeit: snapshot.forfeit,
+      online: true,
     },
     snapshot, presence, offline, names, error,
   };

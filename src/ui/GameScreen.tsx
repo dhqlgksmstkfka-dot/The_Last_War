@@ -8,6 +8,7 @@ import type { Game } from './game.ts';
 import { Ghost, MapView, useDrag, type Dragged } from './MapView.tsx';
 import { Shop } from './Panels.tsx';
 import { PlayerPanel } from './PlayerPanel.tsx';
+import { ResultScreen } from './ResultScreen.tsx';
 import { TerritoryInfo } from './TerritoryInfo.tsx';
 import { ERROR, FACTION, SOLDIER } from './text.ts';
 
@@ -178,11 +179,7 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
 
       {/* 한 번에 하나만: 승리 → 전투 결과 → 병력 제거 → 방어 */}
       {state.winner ? (
-        <Modal title={`${FACTION[state.winner]} 승리!`}>
-          {game.forfeit && <p>{state.winner === me ? '상대가 게임을 떠났습니다.' : '20초 넘게 자리를 비워 패배했습니다.'}</p>}
-          {game.report && <p className="score">{game.report.attackTotal} : {game.report.defenseTotal}</p>}
-          <button autoFocus onClick={onEnd}>{endLabel}</button>
-        </Modal>
+        <ResultScreen game={game} endLabel={endLabel} onEnd={onEnd} />
       ) : game.report ? (
         <ReportDialog report={game.report} onClose={game.closeReport} />
       ) : removing ? (

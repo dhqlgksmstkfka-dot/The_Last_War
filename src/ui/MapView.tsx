@@ -90,7 +90,24 @@ interface Props {
   popover: ReactNode;
 }
 
+/** 휴대폰에서는 맵을 화면 너비에 맞춰 줄이므로, 글자와 병력 말을 상대적으로 크게 그린다 */
+const PHONE = '(max-width: 600px)';
+function usePhone() {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+  useEffect(() => {
+    const query = window.matchMedia(PHONE);
+    const change = () => setPhone(query.matches);
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+  return phone;
+}
+
 export function MapView({ state, selected, targets, onSelect, drag, canDrag, canDrop, popover }: Props) {
+  const phone = usePhone();
+  // 영토 중심에서의 세로 위치
+  const layout = phone ? { name: -52, label: -4, attack: 46, defense: 116, scale: 1.3 }
+    : { name: -58, label: -24, attack: 18, defense: 72, scale: 1 };
   const dropOk = (id: string) => drag.active !== null && canDrop(drag.active, id);
   // SVG 안의 요소에는 CSS touch-action이 적용되지 않는다. 병력을 잡은 터치만 스크롤을 막는다.
   const svg = useRef<SVGSVGElement>(null);
@@ -111,7 +128,7 @@ export function MapView({ state, selected, targets, onSelect, drag, canDrag, can
       const movable = canDrag({ kind, from: id });
       return (
         <g key={`${kind}${i}`} className={`piece ${kind}${movable ? ' movable' : ''}`} data-kind={kind}
-          transform={`translate(${x + (i - (count - 1) / 2) * 52} ${y})`}
+          transform={`translate(${x + (i - (count - 1) / 2) * 52 * layout.scale} ${y}) scale(${layout.scale})`}
           onPointerDown={drag.start({ kind, from: id })}
           // 터치 스크롤을 막으면 click이 생기지 않으므로, 가볍게 누른 것은 영토 선택으로 처리한다
           onPointerUp={(e) => { if (movable && e.pointerType === 'touch' && !drag.moved()) onSelect(id); }}>
@@ -159,10 +176,10 @@ export function MapView({ state, selected, targets, onSelect, drag, canDrag, can
                 }}
               >
                 <polygon points={points} />
-                <text x={x} y={y - 58} className="name">{def.kind === 'high' ? `★ ${id}` : id}</text>
-                <text x={x} y={y - 24}>{t.owner ? owner : `요구 ${requiredAttack(MAP, id)}`}</text>
-                {tokens(id, 'attack', t.attackSoldiers, x, y + 18)}
-                {tokens(id, 'defense', t.defenseSoldiers, x, y + 72)}
+                <text x={x} y={y + layout.name} className="name">{def.kind === 'high' ? `★ ${id}` : id}</text>
+                <text x={x} y={y + layout.label}>{t.owner ? owner : `요구 ${requiredAttack(MAP, id)}`}</text>
+                {tokens(id, 'attack', t.attackSoldiers, x, y + layout.attack)}
+                {tokens(id, 'defense', t.defenseSoldiers, x, y + layout.defense)}
               </g>
             );
           })}
