@@ -2,18 +2,18 @@
 const fs = require('fs');
 const path = require('path');
 const H = 900;
-// 폭: 시작 140 < A 170 < B 200 < 고수익 340
-const X = [30, 170, 340, 540, 880, 1080, 1250, 1390];
+const X = [30, 230, 430, 630, 970, 1170, 1370, 1570];
 const W = X[0] + X[X.length - 1];
 // 열마다 위→아래 영토. 오른쪽 절반은 왼쪽을 180° 회전한 것 (양 진영 동일 조건)
+// 세로 길이: 시작(S) < A < B·고수익
 const cols = [
-  { cuts: [0, 450, H], ids: ['S1', 'S2'] },
-  { cuts: [0, 330, H], ids: ['A1', 'A2'] },
+  { cuts: [170, 450, 730], ids: ['S1', 'S2'] },
+  { cuts: [70, 370, 830], ids: ['A1', 'A2'] },
   { cuts: [0, 540, H], ids: ['B1', 'B2'] },
   { cuts: [0, 290, 610, H], ids: ['H1', 'H2', 'H3'] },
   { cuts: [0, 360, H], ids: ['B3', 'B4'] },
-  { cuts: [0, 570, H], ids: ['A3', 'A4'] },
-  { cuts: [0, 450, H], ids: ['S3', 'S4'] },
+  { cuts: [70, 530, 830], ids: ['A3', 'A4'] },
+  { cuts: [170, 450, 730], ids: ['S3', 'S4'] },
 ];
 const kindOf = (id) => (id[0] === 'S' ? 'start' : id[0] === 'H' ? 'high' : 'normal');
 
@@ -31,7 +31,7 @@ cols.forEach((c, i) => {
 
 // 불규칙한 경계선: 인접한 두 영토가 같은 점들을 공유한다
 const borders = X.map((x, i) => {
-  const ys = new Set([0, H]);
+  const ys = new Set();
   [cols[i - 1], cols[i]].forEach((c) => c && c.cuts.forEach((y) => ys.add(y)));
   const sorted = [...ys].sort((a, b) => a - b);
   const pts = [];
@@ -47,7 +47,8 @@ const borders = X.map((x, i) => {
 const at = (i, y) => borders[i].find((p) => p[1] === y);
 const horizontal = (i, y) => {
   const a = at(i, y), b = at(i + 1, y);
-  if (y === 0 || y === H) return [a, b];
+  const { cuts } = cols[i];
+  if (y === cuts[0] || y === cuts[cuts.length - 1]) return [a, b]; // 바깥 가장자리
   return [a, [a[0] + (b[0] - a[0]) * 0.35, y - 18], [a[0] + (b[0] - a[0]) * 0.7, y + 16], b];
 };
 const side = (i, y0, y1) => borders[i].filter((p) => p[1] >= y0 && p[1] <= y1);
@@ -79,11 +80,11 @@ cols.forEach((c, i) => c.ids.forEach((id, m) => {
 }));
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -80 ${W} 1060" font-family="'Noto Sans KR', sans-serif" text-anchor="middle" fill="#1d1d1d">
 <rect x="0" y="-80" width="${W}" height="1060" fill="#ffffff"/>
-<text x="170" y="-30" font-size="34" font-weight="700">◀ 연합국</text>
+<text x="230" y="-30" font-size="34" font-weight="700">◀ 연합국</text>
 <text x="${W / 2}" y="-30" font-size="34" font-weight="700">세력전쟁 맵</text>
-<text x="${W - 170}" y="-30" font-size="34" font-weight="700">추축국 ▶</text>
+<text x="${W - 230}" y="-30" font-size="34" font-weight="700">추축국 ▶</text>
 ${shapes}${labels}
-<text x="${W / 2}" y="950" font-size="23">선을 맞댄 영토끼리 인접 · 회색: 시작 후보 4 · 연두: 일반 8 (진한 것은 고수익 인접, 12) · 노랑: 고수익 3</text>
+<text x="${W / 2}" y="950" font-size="26">선을 맞댄 영토끼리 인접 · 회색: 시작 후보 4 · 연두: 일반 8 (진한 것은 고수익 인접, 12) · 노랑: 고수익 3</text>
 </svg>`;
 fs.writeFileSync(path.join(__dirname, 'draft.svg'), svg);
 fs.writeFileSync(path.join(__dirname, 'adjacency.json'), JSON.stringify(adj, null, 2) + '\n');

@@ -74,6 +74,7 @@ export type GameAction =
 export interface BattleResult {
   attackTotal: number;
   defenseTotal: number;
+  /** 규칙상 지는 쪽이 잃는 병력 수 (가진 병력이 적으면 그만큼만 잃는다) */
   damage: number;
   captured: boolean;
 }

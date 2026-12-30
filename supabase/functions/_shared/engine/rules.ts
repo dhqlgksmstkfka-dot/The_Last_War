@@ -253,7 +253,10 @@ function defend(s: GameState, map: MapDef, me: Faction, chips: number): BattleRe
   const attackTotal = battle.attackerChips * CONFIG.chip.value
     + source.attackSoldiers * CONFIG.soldier.bonus;
   const defenseTotal = chips * CONFIG.chip.value + target.defenseSoldiers * CONFIG.soldier.bonus;
-  const damage = Math.floor(Math.abs(attackTotal - defenseTotal) / 2);
+  // 성공: 차이의 절반(버림)만큼 방어병 손실. 실패: 공격병 정해진 수 손실. 동점: 손실 없음.
+  const damage = attackTotal > defenseTotal
+    ? Math.floor((attackTotal - defenseTotal) / 2)
+    : attackTotal < defenseTotal ? CONFIG.attackerLossOnFail : 0;
 
   attacker.attackChips -= battle.attackerChips;
   defender.defenseChips -= chips;

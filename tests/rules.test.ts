@@ -159,8 +159,11 @@ describe('전투', () => {
     expect(r.state.players.axis.defenseChips).toBe(9);
   });
 
-  it('방어가 높으면 공격병이 피해를 입고, 같으면 피해가 없다', () => {
+  it('실패하면 차이와 관계없이 공격병 1개를 잃고, 같으면 피해가 없다', () => {
+    expect(fight(front(2, 3), 1, 0).state.territories.n1.attackSoldiers).toBe(1); // 5 대 6
     expect(fight(front(2, 3), 0, 0).state.territories.n1.attackSoldiers).toBe(1); // 4 대 6
+    const none = fight(front(0, 3), 1, 0); // 공격병이 없으면 그대로 0
+    expect(none.state.territories.n1.attackSoldiers).toBe(0);
     const tie = fight(front(1, 1), 0, 0).state; // 2 대 2
     expect([tie.territories.n1.attackSoldiers, tie.territories.n2.defenseSoldiers]).toEqual([1, 1]);
   });
