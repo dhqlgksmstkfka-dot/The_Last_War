@@ -11,6 +11,9 @@ export function createInitialPlayer(): PlayerState {
     defenseReserve: defenseSoldiers,
     attackUnlocked: false,
     defenseUnlocked: false,
+    startTerritory: null,
+    attackExcess: 0,
+    defenseExcess: 0,
   };
 }
 
@@ -20,12 +23,15 @@ export function createInitialState(map: MapDef): GameState {
   for (const id of Object.keys(map)) {
     territories[id] = { owner: null, attackSoldiers: 0, defenseSoldiers: 0 };
   }
+  const players = { allies: createInitialPlayer(), axis: createInitialPlayer() };
+  // 첫 차례의 턴 시작 수입
+  players[CONFIG.firstTurn].ras += CONFIG.income.base;
   return {
-    status: 'setup',
+    status: 'playing',
     turn: CONFIG.firstTurn,
     actionUsed: false,
     winner: null,
-    players: { allies: createInitialPlayer(), axis: createInitialPlayer() },
+    players,
     territories,
     pendingBattle: null,
   };

@@ -16,7 +16,7 @@ SQL: `supabase/migrations/20261230000000_init.sql` (원격 프로젝트에는 �
 계정은 Supabase Auth가 관리한다. 영토 모양, 인접 관계, 가격 같은 고정값은 DB가 아니라 설정 파일에 둔다.
 
 ## 진행 상태
-`waiting`(상대 대기) → `setup`(시작 영토 선택) → `playing` ⇄ `battle`(방어 대기) → `finished`
+`waiting`(상대 대기) → `playing` ⇄ `battle`(방어 대기) → `finished`
 
 칩은 전투가 해결될 때 양쪽 모두 차감한다. `battle` 상태에서는 방어자의 응답만 받는다. 공격 출발 영토는 한 곳이다.
 

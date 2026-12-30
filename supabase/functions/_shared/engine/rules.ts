@@ -1,0 +1,284 @@
+import { CONFIG } from './config.ts';
+import type {
+  BattleResult, Faction, GameAction, GameState, MapDef, SoldierKind,
+} from './types.ts';
+
+export type RuleError =
+  | 'INVALID_ACTION' | 'GAME_NOT_ACTIVE' | 'NOT_YOUR_TURN' | 'BATTLE_PENDING' | 'NO_BATTLE'
+  | 'REMOVAL_REQUIRED' | 'ACTION_USED' | 'START_REQUIRED' | 'ALREADY_STARTED'
+  | 'NOT_START_CANDIDATE' | 'NOT_OWNER' | 'NOT_NEUTRAL' | 'NOT_ENEMY' | 'NOT_ADJACENT'
+  | 'REQUIREMENT_UNDECIDED' | 'NOT_ENOUGH_ATTACK' | 'NOT_ENOUGH_RAS' | 'NOT_ENOUGH_CHIPS'
+  | 'NOT_ENOUGH_SOLDIERS' | 'CHIP_CAP' | 'TERRITORY_FULL' | 'PURCHASE_LOCKED' | 'HOLDING_LIMIT';
+
+export type ApplyResult =
+  | { ok: true; state: GameState; battle?: BattleResult }
+  | { ok: false; error: RuleError };
+
+class Rejected extends Error {
+  code: RuleError;
+  constructor(code: RuleError) {
+    super(code);
+    this.code = code;
+  }
+}
+
+function ensure(condition: unknown, code: RuleError): asserts condition {
+  if (!condition) throw new Rejected(code);
+}
+
+export const opponentOf = (f: Faction): Faction => (f === 'allies' ? 'axis' : 'allies');
+
+const soldiersKey = (k: SoldierKind) => (k === 'attack' ? 'attackSoldiers' : 'defenseSoldiers');
+const reserveKey = (k: SoldierKind) => (k === 'attack' ? 'attackReserve' : 'defenseReserve');
+const excessKey = (k: SoldierKind) => (k === 'attack' ? 'attackExcess' : 'defenseExcess');
+
+export function ownedBy(state: GameState, f: Faction): string[] {
+  return Object.keys(state.territories).filter((id) => state.territories[id].owner === f);
+}
+
+/** 보유 병력 = 대기 + 배치 */
+export function soldierCount(state: GameState, f: Faction, kind: SoldierKind): number {
+  return ownedBy(state, f).reduce(
+    (sum, id) => sum + state.territories[id][soldiersKey(kind)],
+    state.players[f][reserveKey(kind)],
+  );
+}
+
+export function soldierLimit(state: GameState, f: Faction): number {
+  return ownedBy(state, f).length * CONFIG.soldier.limitPerOwnedTerritory;
+}
+
+/** 중립 점령 요구 공격력. 시작 후보의 값은 미정이라 null */
+export function requiredAttack(map: MapDef, id: string): number | null {
+  const def = map[id];
+  if (def.kind === 'start') return null;
+  if (def.kind === 'high') return CONFIG.requiredAttack.high;
+  return def.neighbors.some((n) => map[n].kind === 'high')
+    ? CONFIG.requiredAttack.nearHigh
+    : CONFIG.requiredAttack.normal;
+}
+
+export function turnIncome(state: GameState, map: MapDef, f: Faction): number {
+  return ownedBy(state, f).reduce<number>(
+    (sum, id) => sum + CONFIG.income[map[id].kind],
+    CONFIG.income.base,
+  );
+}
+
+export function findWinner(state: GameState, map: MapDef, f: Faction): Faction | null {
+  const owned = ownedBy(state, f);
+  const count = (kind: string) => owned.filter((id) => map[id].kind === kind).length;
+  const enemyStart = state.players[opponentOf(f)].startTerritory;
+  const won =
+    count('high') >= CONFIG.victory.highTerritories ||
+    count('normal') >= CONFIG.victory.normalTerritories ||
+    (enemyStart !== null && state.territories[enemyStart].owner === f);
+  return won ? f : null;
+}
+
+const isCount = (n: unknown, min: number, max: number) =>
+  Number.isInteger(n) && (n as number) >= min && (n as number) <= max;
+const isKind = (k: unknown) => k === 'attack' || k === 'defense';
+
+/**
+ * 모든 행동의 단일 진입점. 입력 상태는 바꾸지 않는다.
+ * action은 네트워크에서 온 값이므로 형식도 여기서 검사한다.
+ */
+export function applyAction(
+  current: GameState, map: MapDef, faction: Faction, action: GameAction,
+): ApplyResult {
+  try {
+    ensure(faction === 'allies' || faction === 'axis', 'INVALID_ACTION');
+    ensure(action && typeof action === 'object', 'INVALID_ACTION');
+    const state = structuredClone(current);
+    const battle = run(state, map, faction, action);
+    return battle ? { ok: true, state, battle } : { ok: true, state };
+  } catch (e) {
+    if (e instanceof Rejected) return { ok: false, error: e.code };
+    throw e;
+  }
+}
+
+function run(s: GameState, map: MapDef, me: Faction, a: GameAction): BattleResult | void {
+  ensure(s.status === 'playing' || s.status === 'battle', 'GAME_NOT_ACTIVE');
+  const player = s.players[me];
+
+  const territory = (id: unknown) => {
+    ensure(typeof id === 'string' && Object.hasOwn(map, id) && Object.hasOwn(s.territories, id),
+      'INVALID_ACTION');
+    return s.territories[id];
+  };
+  const own = (id: unknown) => {
+    const t = territory(id);
+    ensure(t.owner === me, 'NOT_OWNER');
+    return t;
+  };
+
+  // 한도 초과분 제거는 차례와 무관하며, 끝날 때까지 다른 행동은 받지 않는다.
+  if (a.type === 'removeSoldiers') {
+    ensure(isKind(a.kind), 'INVALID_ACTION');
+    ensure(isCount(a.count, 1, player[excessKey(a.kind)]), 'INVALID_ACTION');
+    if (a.territory === null) {
+      ensure(player[reserveKey(a.kind)] >= a.count, 'NOT_ENOUGH_SOLDIERS');
+      player[reserveKey(a.kind)] -= a.count;
+    } else {
+      const t = own(a.territory);
+      ensure(t[soldiersKey(a.kind)] >= a.count, 'NOT_ENOUGH_SOLDIERS');
+      t[soldiersKey(a.kind)] -= a.count;
+    }
+    player[excessKey(a.kind)] -= a.count;
+    return;
+  }
+  ensure(Object.values(s.players).every((p) => p.attackExcess === 0 && p.defenseExcess === 0),
+    'REMOVAL_REQUIRED');
+
+  if (a.type === 'defend') return defend(s, map, me, a.chips);
+  ensure(s.status !== 'battle', 'BATTLE_PENDING');
+  ensure(s.turn === me, 'NOT_YOUR_TURN');
+
+  const spendAction = () => {
+    ensure(!s.actionUsed, 'ACTION_USED');
+    s.actionUsed = true;
+  };
+  const requireStart = () => ensure(player.startTerritory !== null, 'START_REQUIRED');
+
+  switch (a.type) {
+    case 'chooseStart': {
+      ensure(player.startTerritory === null, 'ALREADY_STARTED');
+      const t = territory(a.territory);
+      ensure(map[a.territory].startFor === me, 'NOT_START_CANDIDATE');
+      ensure(t.owner === null, 'NOT_NEUTRAL');
+      spendAction();
+      t.owner = me;
+      player.startTerritory = a.territory;
+      return;
+    }
+    case 'captureNeutral': {
+      requireStart();
+      const source = own(a.source);
+      const target = territory(a.target);
+      ensure(map[a.source].neighbors.includes(a.target), 'NOT_ADJACENT');
+      ensure(target.owner === null, 'NOT_NEUTRAL');
+      const required = requiredAttack(map, a.target);
+      ensure(required !== null, 'REQUIREMENT_UNDECIDED');
+      const power = player.attackChips * CONFIG.chip.value
+        + source.attackSoldiers * CONFIG.soldier.bonus;
+      ensure(power >= required, 'NOT_ENOUGH_ATTACK');
+      spendAction();
+      target.owner = me;
+      s.winner = findWinner(s, map, me);
+      if (s.winner) s.status = 'finished';
+      return;
+    }
+    case 'buyChips': {
+      requireStart();
+      ensure(isKind(a.kind) && isCount(a.count, 1, CONFIG.chip.maxPerPurchase), 'INVALID_ACTION');
+      const cost = a.count * CONFIG.chip.price;
+      ensure(player.ras >= cost, 'NOT_ENOUGH_RAS');
+      spendAction();
+      player.ras -= cost;
+      player[a.kind === 'attack' ? 'attackChips' : 'defenseChips'] += a.count;
+      return;
+    }
+    case 'buySoldiers': {
+      requireStart();
+      ensure(isKind(a.kind) && isCount(a.count, 1, CONFIG.soldier.maxPerPurchase), 'INVALID_ACTION');
+      ensure(player[a.kind === 'attack' ? 'attackUnlocked' : 'defenseUnlocked'], 'PURCHASE_LOCKED');
+      ensure(soldierCount(s, me, a.kind) + a.count <= soldierLimit(s, me), 'HOLDING_LIMIT');
+      const cost = a.count * CONFIG.soldier.price;
+      ensure(player.ras >= cost, 'NOT_ENOUGH_RAS');
+      spendAction();
+      player.ras -= cost;
+      player[reserveKey(a.kind)] += a.count;
+      return;
+    }
+    case 'declareAttack': {
+      requireStart();
+      own(a.source);
+      const target = territory(a.target);
+      ensure(map[a.source].neighbors.includes(a.target), 'NOT_ADJACENT');
+      ensure(target.owner === opponentOf(me), 'NOT_ENEMY');
+      ensure(isCount(a.chips, 0, Number.MAX_SAFE_INTEGER), 'INVALID_ACTION');
+      ensure(a.chips <= player.attackChips, 'NOT_ENOUGH_CHIPS');
+      spendAction();
+      s.pendingBattle = { attacker: me, source: a.source, target: a.target, attackerChips: a.chips };
+      s.status = 'battle';
+      return;
+    }
+    case 'placeSoldiers': {
+      ensure(isKind(a.kind) && isCount(a.count, 1, CONFIG.soldier.maxPerTerritory), 'INVALID_ACTION');
+      const t = own(a.territory);
+      ensure(player[reserveKey(a.kind)] >= a.count, 'NOT_ENOUGH_SOLDIERS');
+      ensure(t[soldiersKey(a.kind)] + a.count <= CONFIG.soldier.maxPerTerritory, 'TERRITORY_FULL');
+      player[reserveKey(a.kind)] -= a.count;
+      t[soldiersKey(a.kind)] += a.count;
+      player[a.kind === 'attack' ? 'attackUnlocked' : 'defenseUnlocked'] = true;
+      return;
+    }
+    case 'moveSoldiers': {
+      ensure(isKind(a.kind) && isCount(a.count, 1, CONFIG.soldier.maxPerTerritory), 'INVALID_ACTION');
+      const from = own(a.from);
+      const to = own(a.to);
+      ensure(a.from !== a.to, 'INVALID_ACTION');
+      ensure(from[soldiersKey(a.kind)] >= a.count, 'NOT_ENOUGH_SOLDIERS');
+      ensure(to[soldiersKey(a.kind)] + a.count <= CONFIG.soldier.maxPerTerritory, 'TERRITORY_FULL');
+      from[soldiersKey(a.kind)] -= a.count;
+      to[soldiersKey(a.kind)] += a.count;
+      return;
+    }
+    case 'endTurn': {
+      requireStart();
+      s.turn = opponentOf(me);
+      s.actionUsed = false;
+      const next = s.players[s.turn];
+      next.ras = Math.min(CONFIG.maxRas, next.ras + turnIncome(s, map, s.turn));
+      return;
+    }
+    default:
+      ensure(false, 'INVALID_ACTION');
+  }
+}
+
+function defend(s: GameState, map: MapDef, me: Faction, chips: number): BattleResult {
+  const battle = s.pendingBattle;
+  ensure(s.status === 'battle' && battle, 'NO_BATTLE');
+  ensure(me === opponentOf(battle.attacker), 'NOT_YOUR_TURN');
+  const attacker = s.players[battle.attacker];
+  const defender = s.players[me];
+  ensure(isCount(chips, 0, Number.MAX_SAFE_INTEGER), 'INVALID_ACTION');
+  ensure(chips <= defender.defenseChips, 'NOT_ENOUGH_CHIPS');
+  ensure(chips <= battle.attackerChips, 'CHIP_CAP');
+
+  const source = s.territories[battle.source];
+  const target = s.territories[battle.target];
+  const attackTotal = battle.attackerChips * CONFIG.chip.value
+    + source.attackSoldiers * CONFIG.soldier.bonus;
+  const defenseTotal = chips * CONFIG.chip.value + target.defenseSoldiers * CONFIG.soldier.bonus;
+  const damage = Math.floor(Math.abs(attackTotal - defenseTotal) / 2);
+
+  attacker.attackChips -= battle.attackerChips;
+  defender.defenseChips -= chips;
+  s.pendingBattle = null;
+  s.status = 'playing';
+
+  let captured = false;
+  if (attackTotal > defenseTotal) {
+    target.defenseSoldiers = Math.max(0, target.defenseSoldiers - damage);
+    if (target.defenseSoldiers === 0) {
+      captured = true;
+      target.owner = battle.attacker;
+      target.attackSoldiers = 0; // 그곳에 있던 방어 측 공격병은 사라진다
+      s.winner = findWinner(s, map, battle.attacker);
+      if (s.winner) {
+        s.status = 'finished';
+      } else {
+        const limit = soldierLimit(s, me);
+        defender.attackExcess = Math.max(0, soldierCount(s, me, 'attack') - limit);
+        defender.defenseExcess = Math.max(0, soldierCount(s, me, 'defense') - limit);
+      }
+    }
+  } else if (defenseTotal > attackTotal) {
+    source.attackSoldiers = Math.max(0, source.attackSoldiers - damage);
+  }
+  return { attackTotal, defenseTotal, damage, captured };
+}

@@ -1,0 +1,88 @@
+// 맵 초안 생성기. 사용: node docs/map/draw.cjs  → draft.svg, adjacency.json
+const fs = require('fs');
+const path = require('path');
+const H = 900;
+const X = [30, 230, 430, 630, 970, 1170, 1370, 1570];
+// 열마다 위→아래 영토. 오른쪽 절반은 왼쪽을 180° 회전한 것 (양 진영 동일 조건)
+const cols = [
+  { cuts: [0, 450, H], ids: ['S1', 'S2'] },
+  { cuts: [0, 330, H], ids: ['A1', 'A2'] },
+  { cuts: [0, 540, H], ids: ['B1', 'B2'] },
+  { cuts: [0, 290, 610, H], ids: ['H1', 'H2', 'H3'] },
+  { cuts: [0, 360, H], ids: ['B3', 'B4'] },
+  { cuts: [0, 570, H], ids: ['A3', 'A4'] },
+  { cuts: [0, 450, H], ids: ['S3', 'S4'] },
+];
+const kindOf = (id) => (id[0] === 'S' ? 'start' : id[0] === 'H' ? 'high' : 'normal');
+
+// 인접: 같은 열의 위아래, 또는 옆 열과 경계선을 공유(길이 > 0)
+const adj = Object.fromEntries(cols.flatMap((c) => c.ids.map((id) => [id, []])));
+const link = (a, b) => { adj[a].push(b); adj[b].push(a); };
+cols.forEach((c, i) => {
+  c.ids.slice(1).forEach((id, k) => link(c.ids[k], id));
+  const d = cols[i + 1];
+  if (!d) return;
+  c.ids.forEach((a, m) => d.ids.forEach((b, n) => {
+    if (Math.min(c.cuts[m + 1], d.cuts[n + 1]) - Math.max(c.cuts[m], d.cuts[n]) > 0) link(a, b);
+  }));
+});
+
+// 불규칙한 경계선: 인접한 두 영토가 같은 점들을 공유한다
+const borders = X.map((x, i) => {
+  const ys = new Set([0, H]);
+  [cols[i - 1], cols[i]].forEach((c) => c && c.cuts.forEach((y) => ys.add(y)));
+  const sorted = [...ys].sort((a, b) => a - b);
+  const pts = [];
+  sorted.forEach((y, k) => {
+    pts.push([x + ((y * 7 + i * 53) % 37) - 18, y]);
+    const next = sorted[k + 1];
+    if (next !== undefined) {
+      pts.push([x + ((k + i) % 2 ? 24 : -22), y + (next - y) / 2]);
+    }
+  });
+  return pts;
+});
+const at = (i, y) => borders[i].find((p) => p[1] === y);
+const horizontal = (i, y) => {
+  const a = at(i, y), b = at(i + 1, y);
+  if (y === 0 || y === H) return [a, b];
+  return [a, [a[0] + (b[0] - a[0]) * 0.35, y - 18], [a[0] + (b[0] - a[0]) * 0.7, y + 16], b];
+};
+const side = (i, y0, y1) => borders[i].filter((p) => p[1] >= y0 && p[1] <= y1);
+
+const nearHigh = (id) => adj[id].some((n) => kindOf(n) === 'high');
+const style = {
+  start: ['#d9d9d9', '시작 후보', '-'],
+  normal: ['#cfe3b4', '일반', null],
+  high: ['#f6cf6b', '고수익', 18],
+};
+let shapes = '', labels = '';
+cols.forEach((c, i) => c.ids.forEach((id, m) => {
+  const [y0, y1] = [c.cuts[m], c.cuts[m + 1]];
+  const pts = [
+    ...horizontal(i, y0),
+    ...side(i + 1, y0, y1).slice(1),
+    ...horizontal(i, y1).slice(0, -1).reverse(),
+    ...side(i, y0, y1).slice(1, -1).reverse(),
+  ];
+  const kind = kindOf(id);
+  const [fill, name] = style[kind];
+  const req = kind === 'high' ? 18 : kind === 'normal' ? (nearHigh(id) ? 12 : 10) : null;
+  const color = kind === 'normal' && req === 12 ? '#a9cf8a' : fill;
+  shapes += `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${color}" stroke="#3d3d3d" stroke-width="4" stroke-linejoin="round"/>`;
+  const cx = (X[i] + X[i + 1]) / 2, cy = (y0 + y1) / 2;
+  labels += `<text x="${cx}" y="${cy - 16}" font-size="38" font-weight="700">${id}</text>`
+    + `<text x="${cx}" y="${cy + 22}" font-size="24">${name}</text>`
+    + (req ? `<text x="${cx}" y="${cy + 54}" font-size="24">공격력 ${req}</text>` : '');
+}));
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -80 1600 1060" font-family="'Noto Sans KR', sans-serif" text-anchor="middle" fill="#1d1d1d">
+<rect x="0" y="-80" width="1600" height="1060" fill="#ffffff"/>
+<text x="230" y="-30" font-size="34" font-weight="700">◀ 연합국</text>
+<text x="800" y="-30" font-size="34" font-weight="700">세력전쟁 맵 초안</text>
+<text x="1370" y="-30" font-size="34" font-weight="700">추축국 ▶</text>
+${shapes}${labels}
+<text x="800" y="950" font-size="26">선을 맞댄 영토끼리 인접 · 회색: 시작 후보 4 · 연두: 일반 8 (진한 것은 고수익 인접, 12) · 노랑: 고수익 3</text>
+</svg>`;
+fs.writeFileSync(path.join(__dirname, 'draft.svg'), svg);
+fs.writeFileSync(path.join(__dirname, 'adjacency.json'), JSON.stringify(adj, null, 2) + '\n');
+console.log(JSON.stringify(adj));

@@ -4,8 +4,8 @@ import type { MapDef } from '../supabase/functions/_shared/engine/types.ts';
 
 // 실제 맵이 아니라 테스트용 두 칸짜리 맵
 const map: MapDef = {
-  a: { id: 'a', kind: 'normal', neighbors: ['b'], startFor: 'allies', requiredAttack: null },
-  b: { id: 'b', kind: 'high', neighbors: ['a'], startFor: null, requiredAttack: null },
+  a: { id: 'a', kind: 'normal', neighbors: ['b'], startFor: 'allies' },
+  b: { id: 'b', kind: 'high', neighbors: ['a'], startFor: null },
 };
 
 describe('초기 상태', () => {
@@ -16,6 +16,7 @@ describe('초기 상태', () => {
       ras: 40, attackChips: 10, defenseChips: 10,
       attackReserve: 3, defenseReserve: 3,
       attackUnlocked: false, defenseUnlocked: false,
+      startTerritory: null, attackExcess: 0, defenseExcess: 0,
     });
   });
 
@@ -26,6 +27,6 @@ describe('초기 상태', () => {
 
   it('호출할 때마다 독립된 상태를 만든다', () => {
     createInitialState(map).players.allies.ras = 0;
-    expect(createInitialState(map).players.allies.ras).toBe(40);
+    expect(createInitialState(map).players.allies.ras).toBe(41);
   });
 });

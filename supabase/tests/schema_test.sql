@@ -14,10 +14,10 @@ grant execute on function public.expect_error(text, text) to authenticated, serv
 
 set role service_role;
 select public.create_game('00000000-0000-0000-0000-00000000000a', 'allies', 'CODE1', '0.3',
-  '{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}',
+  '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3},"axis":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}',
   array['t1','t2']) as game \gset
 select public.join_game('00000000-0000-0000-0000-00000000000b', 'CODE1',
-  '{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}');
+  '{"allies":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3},"axis":{"ras":40,"attackChips":10,"defenseChips":10,"attackReserve":3,"defenseReserve":3}}');
 select public.expect_error($$select public.join_game('00000000-0000-0000-0000-00000000000c','CODE1','{}')$$,
   '세 번째 참가 거절');
 

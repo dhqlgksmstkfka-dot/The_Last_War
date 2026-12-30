@@ -1,8 +1,8 @@
 export type Faction = 'allies' | 'axis';
 export type SoldierKind = 'attack' | 'defense';
 export type ChipKind = 'attack' | 'defense';
-export type TerritoryKind = 'normal' | 'high';
-export type GameStatus = 'waiting' | 'setup' | 'playing' | 'battle' | 'finished';
+export type TerritoryKind = 'start' | 'normal' | 'high';
+export type GameStatus = 'waiting' | 'playing' | 'battle' | 'finished';
 
 /** 고정 데이터: 게임 중에 변하지 않는다 */
 export interface TerritoryDef {
@@ -11,8 +11,6 @@ export interface TerritoryDef {
   neighbors: readonly string[];
   /** 이 진영의 시작 후보. 후보가 아니면 null */
   startFor: Faction | null;
-  /** 중립 점령에 필요한 공격력. 미정이면 null */
-  requiredAttack: number | null;
 }
 export type MapDef = Readonly<Record<string, TerritoryDef>>;
 
@@ -26,6 +24,11 @@ export interface PlayerState {
   /** 초기 병력을 한 번 배치해 구매가 열렸는지 */
   attackUnlocked: boolean;
   defenseUnlocked: boolean;
+  /** 고른 시작 영토. 아직 안 골랐으면 null */
+  startTerritory: string | null;
+  /** 영토를 잃어 반드시 제거해야 하는 병력 수 */
+  attackExcess: number;
+  defenseExcess: number;
 }
 
 export interface TerritoryState {
@@ -62,7 +65,15 @@ export type GameAction =
   | { type: 'defend'; chips: number }
   | { type: 'placeSoldiers'; territory: string; kind: SoldierKind; count: number }
   | { type: 'moveSoldiers'; from: string; to: string; kind: SoldierKind; count: number }
-  | { type: 'removeSoldiers'; territory: string; kind: SoldierKind; count: number }
-  // 진행
+  /** 한도 초과분 제거. territory가 null이면 대기 병력에서 제거 */
+  | { type: 'removeSoldiers'; territory: string | null; kind: SoldierKind; count: number }
   | { type: 'chooseStart'; territory: string }
+  // 진행
   | { type: 'endTurn' };
+
+export interface BattleResult {
+  attackTotal: number;
+  defenseTotal: number;
+  damage: number;
+  captured: boolean;
+}

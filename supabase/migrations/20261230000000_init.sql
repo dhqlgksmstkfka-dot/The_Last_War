@@ -2,7 +2,7 @@
 -- 클라이언트는 읽기만 하고, 게임 상태는 service_role(Edge Function)이 DB 함수로만 변경한다.
 
 create type public.faction as enum ('allies', 'axis');
-create type public.game_status as enum ('waiting', 'setup', 'playing', 'battle', 'finished');
+create type public.game_status as enum ('waiting', 'playing', 'battle', 'finished');
 
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -36,6 +36,9 @@ create table public.game_players (
   -- 초기 지급 병력을 종류별로 한 번 배치해야 구매가 열린다
   attack_unlocked boolean not null default false,
   defense_unlocked boolean not null default false,
+  start_territory text,
+  attack_excess integer not null default 0 check (attack_excess >= 0),
+  defense_excess integer not null default 0 check (defense_excess >= 0),
   primary key (game_id, faction),
   unique (game_id, user_id)
 );
@@ -151,7 +154,9 @@ language sql stable security invoker set search_path = '' as $$
         'userId', p.user_id, 'ras', p.ras,
         'attackChips', p.attack_chips, 'defenseChips', p.defense_chips,
         'attackReserve', p.attack_reserve, 'defenseReserve', p.defense_reserve,
-        'attackUnlocked', p.attack_unlocked, 'defenseUnlocked', p.defense_unlocked))
+        'attackUnlocked', p.attack_unlocked, 'defenseUnlocked', p.defense_unlocked,
+        'startTerritory', p.start_territory,
+        'attackExcess', p.attack_excess, 'defenseExcess', p.defense_excess))
       from public.game_players p where p.game_id = g.id),
     'territories', (
       select jsonb_object_agg(t.territory_id, jsonb_build_object(
@@ -170,10 +175,10 @@ $$;
 -- ---------- 쓰기: service_role 전용 ----------
 create function public.create_game(
   p_user uuid, p_faction public.faction, p_invite_code text,
-  p_rules_version text, p_player jsonb, p_territories text[]
+  p_rules_version text, p_players jsonb, p_territories text[]
 ) returns uuid
 language plpgsql security invoker set search_path = '' as $$
-declare v_game uuid;
+declare v_game uuid; p_player jsonb := p_players->(p_faction::text);
 begin
   insert into public.games (invite_code, rules_version)
     values (p_invite_code, p_rules_version) returning id into v_game;
@@ -190,10 +195,10 @@ begin
 end;
 $$;
 
-create function public.join_game(p_user uuid, p_invite_code text, p_player jsonb)
+create function public.join_game(p_user uuid, p_invite_code text, p_players jsonb)
 returns uuid
 language plpgsql security invoker set search_path = '' as $$
-declare v_game uuid; v_faction public.faction;
+declare v_game uuid; v_faction public.faction; p_player jsonb;
 begin
   select id into v_game from public.games
     where invite_code = p_invite_code and status = 'waiting' for update;
@@ -203,6 +208,7 @@ begin
   end if;
   select case faction when 'allies' then 'axis' else 'allies' end::public.faction
     into v_faction from public.game_players where game_id = v_game;
+  p_player := p_players->(v_faction::text);
   insert into public.game_players
     (game_id, faction, user_id, ras, attack_chips, defense_chips, attack_reserve, defense_reserve)
   values (
@@ -210,7 +216,7 @@ begin
     (p_player->>'ras')::int,
     (p_player->>'attackChips')::int, (p_player->>'defenseChips')::int,
     (p_player->>'attackReserve')::int, (p_player->>'defenseReserve')::int);
-  update public.games set status = 'setup', version = version + 1, updated_at = now()
+  update public.games set status = 'playing', version = version + 1, updated_at = now()
     where id = v_game;
   return v_game;
 end;
@@ -242,7 +248,10 @@ begin
     attack_reserve = (s.value->>'attackReserve')::int,
     defense_reserve = (s.value->>'defenseReserve')::int,
     attack_unlocked = (s.value->>'attackUnlocked')::boolean,
-    defense_unlocked = (s.value->>'defenseUnlocked')::boolean
+    defense_unlocked = (s.value->>'defenseUnlocked')::boolean,
+    start_territory = s.value->>'startTerritory',
+    attack_excess = (s.value->>'attackExcess')::int,
+    defense_excess = (s.value->>'defenseExcess')::int
   from jsonb_each(p_state->'players') s
   where gp.game_id = p_game and gp.faction = s.key::public.faction;
 
