@@ -124,5 +124,5 @@ footer { display: grid; grid-template-columns: minmax(0, 640px); justify-content
 .card.invite { border: 2px solid #e07b00; }
 .home form { display: grid; gap: 8px; }
 
-.logo { display: block; width: min(300px, 80vw); margin: 0 auto; }
-.logo.small { display: inline-block; width: 52px; margin: 0 8px 0 0; vertical-align: middle; }
+.logo { display: block; width: min(180px, 50vw); aspect-ratio: 1; margin: 0 auto; }
+.logo.small { display: inline-block; width: 40px; margin: 0 8px 0 0; vertical-align: middle; }
