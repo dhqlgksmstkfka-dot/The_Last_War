@@ -101,6 +101,7 @@ function Lobby({ userId, onEnter, onPractice }: {
 
   return (
     <div className="home">
+      <img className="logo" src="./logo.svg" alt="" />
       <h1>The Last War</h1>
       <p>내 아이디: <b>{myId}</b></p>
       {invites.map((i) => (

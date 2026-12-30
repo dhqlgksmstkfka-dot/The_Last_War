@@ -103,7 +103,7 @@ export function GameScreen({ game, notice, endLabel, onEnd }: {
   return (
     <div className="app">
       <header className={`top ${state.turn}`}>
-        <h1>The Last War</h1>
+        <h1><img className="logo small" src="./logo.svg" alt="" />The Last War</h1>
         <p><b>{FACTION[state.turn]}</b>의 턴 · 액션 {state.actionUsed ? '사용함' : '남음'} {notice}</p>
         <div>
           <button disabled={!game.check({ type: 'resign' }).ok} onClick={() => setConfirmResign(true)}>
